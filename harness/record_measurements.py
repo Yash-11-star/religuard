@@ -48,7 +48,7 @@ def pytest_configure(config):
     # properties/ has no __init__.py, so its conftest imports `helpers` as a top-level module.
     sys.path.insert(0, os.environ["PROPERTIES_DIR"])
     import helpers
-    for name in ("checkout", "charges", "attempts", "stock", "pending_orders"):
+    for name in ("checkout", "charges", "attempts", "stock", "pending_orders", "settle"):
         _wrap(helpers, name)
 
 

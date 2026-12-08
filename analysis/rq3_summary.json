@@ -1,0 +1,40 @@
+{
+  "units_total": 0,
+  "units_paired": 0,
+  "by_condition": {
+    "religuard": {
+      "n": 0,
+      "repair_success_pct": NaN,
+      "clean_repair_pct": NaN,
+      "first_attempt_clean_pct": NaN,
+      "mean_attempts": NaN,
+      "units_with_collateral": 0,
+      "collateral_any_attempt": 0,
+      "targets_fixed_pct": NaN,
+      "cost_usd": 0
+    },
+    "baseline": {
+      "n": 0,
+      "repair_success_pct": NaN,
+      "clean_repair_pct": NaN,
+      "first_attempt_clean_pct": NaN,
+      "mean_attempts": NaN,
+      "units_with_collateral": 0,
+      "collateral_any_attempt": 0,
+      "targets_fixed_pct": NaN,
+      "cost_usd": 0
+    }
+  },
+  "by_agent": {},
+  "mcnemar_success": {
+    "religuard_only": 0,
+    "baseline_only": 0,
+    "p": 1.0
+  },
+  "mcnemar_clean": {
+    "religuard_only": 0,
+    "baseline_only": 0,
+    "p": 1.0
+  },
+  "units": []
+}

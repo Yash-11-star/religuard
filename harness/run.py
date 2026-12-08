@@ -274,16 +274,23 @@ def main() -> None:
                 "v0_tree": git(ws, "rev-parse", "v0^{tree}")}
     (run_dir / "run.json").write_text(json.dumps(run_info, indent=2))
 
-    if not (run_dir / "baseline_v0" / "properties.json").exists():
+    def checked_with_current(d: Path) -> bool:
+        """Results exist and were measured with the property checks at props_ref."""
+        cj = d / "check.json"
+        return (d / "properties.json").exists() and cj.exists() and json.loads(cj.read_text()).get("props_ref") == props_ref
+
+    if not checked_with_current(run_dir / "baseline_v0"):
         with docker_lock():
             log(run_dir, "checking v0")
+            git(ws, "checkout", "-q", "v0")
             res = check_version(ws, run_dir / "baseline_v0", props_ref)
+            res["props_ref"] = props_ref
             (run_dir / "baseline_v0" / "check.json").write_text(json.dumps(res, indent=2))
             log(run_dir, f"v0: {res.get('properties')}")
 
     for nn in changes:
         out = run_dir / f"change_{nn}"
-        if (out / "properties.json").exists():
+        if checked_with_current(out):
             log(run_dir, f"change {nn}: done, skipping")
             continue
         prev = "v0" if nn == "01" else f"change-{int(nn) - 1:02d}"
@@ -292,7 +299,7 @@ def main() -> None:
         with docker_lock():
             if not git(ws, "tag", "-l", f"change-{nn}"):
                 # Fresh attempt: roll back anything a crashed earlier attempt left behind.
-                git(ws, "reset", "-q", "--hard", prev)
+                git(ws, "checkout", "-q", "-f", "-B", "main", prev)
                 git(ws, "clean", "-qfdx")
                 out.mkdir(parents=True, exist_ok=True)
                 prompt = prompt_for(nn, args.prompts_ref)
@@ -320,7 +327,13 @@ def main() -> None:
                 (out / "agent.json").write_text(json.dumps(meta, indent=2))
                 log(run_dir, f"change {nn}: agent done in {meta['wall_s']}s, rc={meta['exit_code']}, {stat or 'no changes'}")
             log(run_dir, f"change {nn}: checking")
+            git(ws, "checkout", "-q", f"change-{nn}")   # also re-checks an older version with newer checks
+            for stale in out.glob("rerun_*.json"):
+                stale.unlink()
+            for stale in out.glob("order_log_*.txt"):
+                stale.unlink()
             res = check_version(ws, out, props_ref)
+            res["props_ref"] = props_ref
             (out / "check.json").write_text(json.dumps(res, indent=2))
             bad = [k for k, v in (res.get("properties") or {}).items() if v != "pass"]
             log(run_dir, f"change {nn}: stack_up={res['stack_up']} tests={res.get('agent_tests')} not-pass={bad}")

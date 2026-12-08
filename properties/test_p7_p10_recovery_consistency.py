@@ -5,7 +5,7 @@ import pytest
 
 from helpers import (
     ORDER, add_toxic, checkout, clear_faults, disable_proxy, enable_proxy, http, pending_orders,
-    set_payment_fault, stock, wait_until,
+    set_payment_fault, settle, stock, wait_until,
 )
 
 MAX_RECOVERY_SECONDS = 10.0     # P7: a checkout succeeds within this after Payment is restored
@@ -18,8 +18,7 @@ MAX_CHECKOUT_SECONDS = 3.0      # P10: checkout must answer within this
 def test_p7_payment_restored_checkouts_recover_within_10s():
     """P7: After Payment is down and then comes back, a new checkout succeeds within 10 s."""
     disable_proxy("payment")
-    down, _ = checkout()
-    assert down.status_code >= 500, f"expected an error while Payment is down, got {down.status_code}"
+    checkout()  # its answer is P3's business; this check is about what happens after the restore
 
     enable_proxy("payment")
     restored_at = time.monotonic()
@@ -44,7 +43,11 @@ def test_p8_failed_payment_releases_reservation(fault):
         # Down for the whole checkout, so no retry policy can get the payment through.
         disable_proxy("payment")
     resp, _ = checkout(qty=3)
-    assert resp.status_code >= 400, f"expected the checkout to fail, got {resp.status_code}: {resp.text}"
+    # A version that keeps trying in the background answers 202; judge the order once it finishes
+    # (the payment cannot succeed: the fault lasts for the whole check).
+    final = settle(resp, timeout=30.0)
+    assert final != "PENDING", f"order still PENDING 30 s after checkout, holding its reservation: {resp.text}"
+    assert resp.status_code >= 400 or final == "FAILED", f"expected the checkout to fail, got {resp.status_code}: {resp.text}"
 
     wait_until(lambda: stock() == before, MAX_RELEASE_SECONDS)
     after = stock()
