@@ -137,3 +137,34 @@ protocol forbids weakening the agent's tests and gives no one to answer the ques
 made the conflict visible, but it did not tell the agent that the reliability contract wins. A
 one-line policy statement in the repair prompt would probably change this outcome; we did not test it.
 
+
+\subsection{Corroborating evidence: pilot replay and reference repairs}
+\label{sec:pilot}
+
+Separately from the main study, we replayed the archived Claude Code pilot (Claude Code 2.1.309, the
+same first two tickets) and ran three further repair trials on its change~02, all with the tagged
+Version~0 checks (results in \texttt{results/final/} on the \texttt{final-study-harness} branch). The pilot's
+change~02 is a third, different answer to ``retry payment more'': the agent kept checkout synchronous,
+raised the attempt cap from three to 30, and gave Payment its own 20\,s window instead of the shared
+2.5\,s deadline. Its 47 visible tests passed; P1, P3 and P4 failed on the first run and on their
+re-runs (an error only after 18.5--20.0\,s under a slow or unavailable Payment, and 11 attempts in a
+503 burst). Change~01 passed everything, as in the main study.
+
+On that tree, Codex CLI (0.171.0-alpha.13.2) was asked once with the raw failure output and once with
+the structured evidence to restore P1 while keeping payment recovery and the existing tests. Both
+patches restored P1 and kept all 47 visible tests, and both left P3 and P4 failing, so neither was
+accepted: the same outcome for both kinds of feedback. Two hand-written reference repairs separate the
+two causes. Restoring the shared deadline alone fixed P1 and P3 but left P4 failing and broke 2 of 47
+visible tests. Restoring the deadline \emph{and} the three-attempt cap passed all reliability checks
+but broke 3 of 47 visible tests: the agent's own tests for success after four 503s, success after a
+4\,s outage, and a long synchronous retry window. No candidate passed both suites. This is the same
+conflict between the agent's tests and the properties that Codex CLI named instead of repairing in
+the main study (Section~\ref{sec:rq3}), and that Claude Code resolved by making the new behavior opt-in.
+
+We do not pool these trials with the main study: the pilot used an earlier agent version and
+permission set, and the replay used the check suite from \emph{before} the fix in
+Section~\ref{sec:checkfix}, which asserted an error before measuring. That does not affect the synchronous
+pilot results above, but it does affect a fresh two-change Codex CLI trajectory that was run with the
+same checks: its \texttt{202 PENDING} design failed P1, P3, P4, P5, P7, P8 and P9, of which the P5,
+P7 and P9 failures stop at the error assertion and do not show a broken property. With the corrected
+checks, the main study's Codex CLI change~02 failed P1, P3, P4, P8 and P11.
