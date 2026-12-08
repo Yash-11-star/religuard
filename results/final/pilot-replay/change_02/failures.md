@@ -249,4 +249,3 @@ order-1  | INFO:     127.0.0.1:55098 - "GET /health HTTP/1.1" 200 OK
 order-1  | INFO:     172.18.0.1:52128 - "POST /checkout HTTP/1.1" 200 OK
 order-1  | INFO:     172.18.0.1:52128 - "POST /admin/reset HTTP/1.1" 200 OK
 ```
-

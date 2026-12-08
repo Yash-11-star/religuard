@@ -1,0 +1,22 @@
+{
+  "properties_commit": "5da7e66248076d3758796ec6f30ea89a70afe682",
+  "claude_replay_agent_view_tree": "38c8efe5a8d58e573cec4ceaf34fd2027fc6cd7f",
+  "codex_trajectory_agent_view_tree": "6d3ea1ebc566bb85ef9cee3737a84edbe3baee24",
+  "codex_repair_start_tree": "c5d0d9cf2ad756af25dd3373f7dc466fda66fbbf",
+  "codex_cli": "codex-cli 0.171.0-alpha.13.2",
+  "codex_model_selection": "account default, same CLI configuration for all four turns",
+  "codex_repair_target_property": "P1",
+  "patch_sha256": {
+    "codex-repairs/raw/agent.patch": "b2e169c76667f88f94588c027c606da31a81a69d59bad4a32dd441dd6ebbc91a",
+    "codex-repairs/structured/agent.patch": "a881f05a7ebe893ac945138c74ae7f692e208100c03b557e330fc1ae5fde09f7",
+    "codex-trajectory/change_01/agent.patch": "6fe8a33b229fac312597cd854ace0af2c8791fc356c256fa8513816bd0b9ef00",
+    "codex-trajectory/change_02/agent.patch": "89041c0030c212e2db3f79c245ef65ed7b7de0fb1a8094f5d70f9c56dc4a5a09"
+  },
+  "evaluation_environment": {
+    "architecture": "arm64",
+    "python": "3.14.3",
+    "pytest": "8.3.4",
+    "docker_engine": "29.5.2",
+    "runtime": "Docker Compose on macOS with Colima"
+  }
+}

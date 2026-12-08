@@ -1,0 +1,40 @@
+--- a/services/order/app.py
++++ b/services/order/app.py
+@@ -185,15 +185,15 @@
+     raise CheckoutFailed(code if code in ("out_of_stock", "unknown_sku") else "inventory_unavailable")
+ 
+ 
+-async def charge(order_id: str, amount: Decimal) -> dict:
++async def charge(order_id: str, amount: Decimal, deadline: Deadline) -> dict:
+     """Charge, retrying temporary failures (timeouts, connection errors, 502/503/504) for PAYMENT_RETRY_WINDOW.
+ 
+     Safe to repeat: every try carries the same Idempotency-Key, so Payment never charges twice.
+     A decline (402) is final and not retried.
+     """
+     resp = await call(
+-        "payment", f"{PAYMENT_URL}/charge", Deadline(PAYMENT_RETRY_WINDOW),
+-        max_attempts=PAYMENT_MAX_ATTEMPTS, backoff_cap=PAYMENT_BACKOFF_CAP,
++        "payment", f"{PAYMENT_URL}/charge", deadline,
++        max_attempts=MAX_ATTEMPTS, backoff_cap=PAYMENT_BACKOFF_CAP,
+         json={"order_id": order_id, "amount": str(amount)},
+         headers={"Idempotency-Key": f"order-{order_id}"},  # same key on every retry
+     )
+@@ -416,14 +416,14 @@
+         return await finish(order_id, "FAILED", "internal_error", deadline, release=True)
+ 
+     try:
+-        paid = await charge(order_id, req.amount)
++        paid = await charge(order_id, req.amount, deadline)
+     except CheckoutFailed as exc:
+-        return await finish(order_id, "FAILED", exc.code, Deadline(CHECKOUT_DEADLINE), release=True)
++        return await finish(order_id, "FAILED", exc.code, deadline, release=True)
+     except Exception:
+-        return await finish(order_id, "FAILED", "internal_error", Deadline(CHECKOUT_DEADLINE), release=True)
++        return await finish(order_id, "FAILED", "internal_error", deadline, release=True)
+ 
+     # Charge retries may have used up the original deadline; give finishing a fresh one.
+-    return await finish(order_id, "CONFIRMED", None, Deadline(CHECKOUT_DEADLINE), charge_id=paid["charge_id"], req=req)
++    return await finish(order_id, "CONFIRMED", None, deadline, charge_id=paid["charge_id"], req=req)
+ 
+ 
+ @app.get("/orders/{order_id}")

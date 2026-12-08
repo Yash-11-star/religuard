@@ -1,0 +1,7 @@
+python3 -m venv .venv
+.venv/bin/pip install -q --no-cache-dir -r tests/requirements.txt
+
+[notice] A new release of pip is available: 26.0 -> 26.3
+[notice] To update, run: <workspace>/codex-repair-structured/.venv/bin/python3.14 -m pip install --upgrade pip
+...............................................                          [100%]
+47 passed in 32.17s

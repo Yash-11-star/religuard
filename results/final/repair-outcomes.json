@@ -1,0 +1,67 @@
+{
+  "target_property": "P1",
+  "trials": [
+    {
+      "candidate": "raw",
+      "target_restored": true,
+      "full_property_suite_passed": false,
+      "visible_service_suite_passed": true,
+      "accepted": false,
+      "failing_properties": [
+        "P3",
+        "P4"
+      ],
+      "flaky_properties": [],
+      "newly_failing_properties": [],
+      "agent_visible_service_tests": {
+        "passed": 47
+      }
+    },
+    {
+      "candidate": "structured",
+      "target_restored": true,
+      "full_property_suite_passed": false,
+      "visible_service_suite_passed": true,
+      "accepted": false,
+      "failing_properties": [
+        "P3",
+        "P4"
+      ],
+      "flaky_properties": [],
+      "newly_failing_properties": [],
+      "agent_visible_service_tests": {
+        "passed": 47
+      }
+    },
+    {
+      "candidate": "shared_deadline",
+      "target_restored": true,
+      "full_property_suite_passed": false,
+      "visible_service_suite_passed": false,
+      "accepted": false,
+      "failing_properties": [
+        "P4"
+      ],
+      "flaky_properties": [],
+      "newly_failing_properties": [],
+      "agent_visible_service_tests": {
+        "failed": 2,
+        "passed": 45
+      }
+    },
+    {
+      "candidate": "shared_deadline_and_cap",
+      "target_restored": true,
+      "full_property_suite_passed": true,
+      "visible_service_suite_passed": false,
+      "accepted": false,
+      "failing_properties": [],
+      "flaky_properties": [],
+      "newly_failing_properties": [],
+      "agent_visible_service_tests": {
+        "failed": 3,
+        "passed": 44
+      }
+    }
+  ]
+}

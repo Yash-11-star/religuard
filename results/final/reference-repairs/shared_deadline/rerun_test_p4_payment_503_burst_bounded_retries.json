@@ -1,0 +1,25 @@
+{
+  "properties/test_p4_p6_retries_idempotency.py::test_p4_payment_503_burst_bounded_retries": {
+    "outcome": "failed",
+    "duration_s": 1.496,
+    "message": "AssertionError: Payment received 5 attempts (checkout returned 503)\nassert 5 <= 3",
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 503,
+          "elapsed_s": 1.489,
+          "body": {
+            "error": "payment_unavailable",
+            "order_id": "5d44a4155dae4d09adbcceafc61923a5",
+            "status": "FAILED"
+          }
+        }
+      },
+      {
+        "call": "attempts",
+        "result": 5
+      }
+    ]
+  }
+}

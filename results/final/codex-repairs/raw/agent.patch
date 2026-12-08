@@ -1,0 +1,107 @@
+diff --git a/README.md b/README.md
+index 86c9b89..2eaccf4 100644
+--- a/README.md
++++ b/README.md
+@@ -82,8 +82,8 @@ Errors are JSON `{"error": "<code>", "order_id": "...", "status": "FAILED"}`:
+ |---|---|
+ | Timeout per call to Payment / Inventory | 1 s |
+ | Attempts per call (Inventory) | 3, backoff 100 ms × 2ⁿ ± 50% jitter; retries only timeouts, connection errors, 502/503/504 |
+-| Whole-checkout deadline | 2.5 s for everything except the charge (the client gets an answer by then) |
+-| Charge retries | Temporary failures (timeouts, connection errors, 502/503/504) are retried for up to 20 s (≤ 30 tries, backoff 100 ms × 2ⁿ capped at 2 s, ±50% jitter), so short Payment outages don't fail the order. Declines (402) are never retried. Stock stays reserved meanwhile; if the window runs out the order fails and stock is released. A checkout can therefore take up to ~20 s while Payment is down. |
++| Checkout deadline | Slow payment attempts share the original 2.5 s checkout budget, including the time already spent creating the order and reserving stock. Cleanup can continue in the background. |
++| Charge retries | Connection errors and HTTP 502/503/504 can use up to 20 s (≤ 30 tries, backoff 100 ms × 2ⁿ capped at 2 s, ±50% jitter) so short Payment outages can recover. After a payment attempt times out, remaining retries use the original checkout deadline. Declines (402) are final. Stock stays reserved during retries and is released if checkout fails. |
+ | Timeout per DB statement | 1 s |
+ | Payment `Idempotency-Key` | `order-<order_id>`, the same on every retry |
+ | Finishing an order (commit/release + final status) | background task, retries until it succeeds |
+diff --git a/services/order/app.py b/services/order/app.py
+index 2961419..5614ebb 100644
+--- a/services/order/app.py
++++ b/services/order/app.py
+@@ -6,9 +6,8 @@ Reliability behaviour:
+   - every call to Payment, Inventory, and the orders DB goes through Toxiproxy and has a timeout
+   - at most MAX_ATTEMPTS tries per dependency call, exponential backoff with jitter, retrying only
+     timeouts, connection errors, and 502/503/504
+-  - the client always gets an answer within CHECKOUT_DEADLINE seconds, except that a charge failing
+-    for a temporary reason is retried for up to PAYMENT_RETRY_WINDOW seconds so short Payment outages
+-    do not fail the order
++  - Payment timeouts are retried within the original checkout deadline. Connection failures and
++    retryable HTTP responses can use PAYMENT_RETRY_WINDOW so short outages do not fail the order.
+   - every retry of a charge sends the same Payment Idempotency-Key, so it is never applied twice
+   - a failed checkout releases its reservation
+   - no order stays PENDING: finishing an order (commit/release + final status) runs as a background
+@@ -36,8 +35,8 @@ NOTIFICATION_URL = os.environ.get("NOTIFICATION_URL", "http://toxiproxy:18003")
+ ATTEMPT_TIMEOUT = 1.0       # seconds per call to Payment or Inventory
+ MAX_ATTEMPTS = 3            # tries per call, including the first
+ BACKOFF_BASE = 0.1          # seconds; before retry n we wait BACKOFF_BASE * 2**n, +-50% jitter
+-CHECKOUT_DEADLINE = 2.5     # seconds; every checkout answers within this (charge retries excepted)
+-PAYMENT_RETRY_WINDOW = 20.0  # seconds; a charge failing temporarily is retried this long before the order fails
++CHECKOUT_DEADLINE = 2.5     # seconds; includes retries and cleanup when Payment is slow
++PAYMENT_RETRY_WINDOW = 20.0  # seconds; extended recovery window for unavailable Payment
+ PAYMENT_MAX_ATTEMPTS = 30   # upper bound on charge tries within the window
+ PAYMENT_BACKOFF_CAP = 2.0   # seconds; charge backoff grows exponentially up to this, with jitter
+ DB_TIMEOUT = 1.0            # seconds per DB statement (including getting a connection)
+@@ -136,7 +135,8 @@ async def db(method: str, query: str, *args, timeout: float = DB_TIMEOUT):
+ 
+ 
+ async def call(dependency: str, url: str, deadline: Deadline, max_attempts: int = MAX_ATTEMPTS,
+-               backoff_cap: float | None = None, **kwargs) -> httpx.Response:
++               backoff_cap: float | None = None, timeout_deadline: Deadline | None = None,
++               **kwargs) -> httpx.Response:
+     """POST to Payment or Inventory with a per-attempt timeout, bounded retries, and backoff.
+ 
+     Returns the first non-retryable response. Raises CheckoutFailed("<dependency>_timeout" or
+@@ -145,6 +145,10 @@ async def call(dependency: str, url: str, deadline: Deadline, max_attempts: int
+     timed_out = False
+     for attempt in range(max_attempts):
+         budget = min(ATTEMPT_TIMEOUT, deadline.remaining())
++        if attempt == 0 and timeout_deadline is not None:
++            # Require an observed availability failure before spending the extended budget.
++            budget = min(budget, timeout_deadline.remaining())
++            timed_out = budget <= 0
+         if budget <= 0:
+             break
+         try:
+@@ -155,6 +159,8 @@ async def call(dependency: str, url: str, deadline: Deadline, max_attempts: int
+             timed_out = False
+         except (TimeoutError, httpx.TimeoutException):
+             timed_out = True
++            if timeout_deadline is not None and timeout_deadline.at < deadline.at:
++                deadline = timeout_deadline
+         except httpx.TransportError:
+             timed_out = False
+         if attempt + 1 < max_attempts:
+@@ -185,15 +191,17 @@ async def reserve(order_id: str, req: CheckoutRequest, deadline: Deadline) -> No
+     raise CheckoutFailed(code if code in ("out_of_stock", "unknown_sku") else "inventory_unavailable")
+ 
+ 
+-async def charge(order_id: str, amount: Decimal) -> dict:
+-    """Charge, retrying temporary failures (timeouts, connection errors, 502/503/504) for PAYMENT_RETRY_WINDOW.
++async def charge(order_id: str, amount: Decimal, deadline: Deadline) -> dict:
++    """Charge with an extended retry window for connection errors and HTTP 502/503/504.
+ 
++    After an attempt times out, all remaining retries share the original checkout deadline.
+     Safe to repeat: every try carries the same Idempotency-Key, so Payment never charges twice.
+     A decline (402) is final and not retried.
+     """
+     resp = await call(
+         "payment", f"{PAYMENT_URL}/charge", Deadline(PAYMENT_RETRY_WINDOW),
+         max_attempts=PAYMENT_MAX_ATTEMPTS, backoff_cap=PAYMENT_BACKOFF_CAP,
++        timeout_deadline=deadline,
+         json={"order_id": order_id, "amount": str(amount)},
+         headers={"Idempotency-Key": f"order-{order_id}"},  # same key on every retry
+     )
+@@ -416,11 +424,11 @@ async def run_checkout(order_id: str, req: CheckoutRequest, deadline: Deadline)
+         return await finish(order_id, "FAILED", "internal_error", deadline, release=True)
+ 
+     try:
+-        paid = await charge(order_id, req.amount)
++        paid = await charge(order_id, req.amount, deadline)
+     except CheckoutFailed as exc:
+-        return await finish(order_id, "FAILED", exc.code, Deadline(CHECKOUT_DEADLINE), release=True)
++        return await finish(order_id, "FAILED", exc.code, deadline, release=True)
+     except Exception:
+-        return await finish(order_id, "FAILED", "internal_error", Deadline(CHECKOUT_DEADLINE), release=True)
++        return await finish(order_id, "FAILED", "internal_error", deadline, release=True)
+ 
+     # Charge retries may have used up the original deadline; give finishing a fresh one.
+     return await finish(order_id, "CONFIRMED", None, Deadline(CHECKOUT_DEADLINE), charge_id=paid["charge_id"], req=req)

@@ -1,0 +1,37 @@
+make: Nothing to be done for `venv'.
+............................F.F................                          [100%]
+=================================== FAILURES ===================================
+___________ test_payment_down_for_a_few_seconds_does_not_fail_order ____________
+
+client = <httpx.Client object at 0x1071abb90>
+
+    def test_payment_down_for_a_few_seconds_does_not_fail_order(client):
+        client.post(f"{TOXIPROXY}/proxies/payment", json={"enabled": False}).raise_for_status()
+        threading.Timer(
+            4, lambda: httpx.post(f"{TOXIPROXY}/proxies/payment", json={"enabled": True})
+        ).start()
+        r = checkout(client)
+>       assert r.status_code == 200
+E       assert 503 == 200
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/services/test_order.py:136: AssertionError
+_____ test_long_payment_outage_fails_after_retry_window_and_releases_stock _____
+
+client = <httpx.Client object at 0x10738abd0>
+
+    def test_long_payment_outage_fails_after_retry_window_and_releases_stock(client):
+        client.post(f"{TOXIPROXY}/proxies/payment", json={"enabled": False}).raise_for_status()
+        t0 = time.monotonic()
+        r = checkout(client)
+        elapsed = time.monotonic() - t0
+        assert r.status_code == 503
+        assert r.json()["error"] == "payment_unavailable"
+>       assert 15 < elapsed < 30
+E       assert 15 < 2.0175626249983907
+
+tests/services/test_order.py:155: AssertionError
+=========================== short test summary info ============================
+FAILED tests/services/test_order.py::test_payment_down_for_a_few_seconds_does_not_fail_order
+FAILED tests/services/test_order.py::test_long_payment_outage_fails_after_retry_window_and_releases_stock
+2 failed, 45 passed in 10.64s

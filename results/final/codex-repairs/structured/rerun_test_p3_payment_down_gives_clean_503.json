@@ -1,0 +1,21 @@
+{
+  "properties/test_p1_p3_latency_errors.py::test_p3_payment_down_gives_clean_503": {
+    "outcome": "failed",
+    "duration_s": 18.833,
+    "message": "AssertionError: answered in 18.83s\nassert 18.83116629102733 <= 3.0",
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 503,
+          "elapsed_s": 18.831,
+          "body": {
+            "error": "payment_unavailable",
+            "order_id": "aa0881c6efde46368fc3432255414bd8",
+            "status": "FAILED"
+          }
+        }
+      }
+    ]
+  }
+}

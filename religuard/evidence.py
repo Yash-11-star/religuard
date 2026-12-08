@@ -35,7 +35,10 @@ def build_evidence(results: Path, patch: Path, case: str, condition: str) -> dic
     }
     if condition == "raw":
         return common
-    prop = re.match(r"test_(p\d+)_", case).group(1).upper()
+    match = re.match(r"test_(p\d+)_", case)
+    if not match or match.group(1).upper() not in CHECKS:
+        raise ValueError(f"unknown property case: {case}")
+    prop = match.group(1).upper()
     fault, expected = CHECKS[prop]
     log_name = re.sub(r"[^A-Za-z0-9_-]", "_", case)
     log_path = results / f"order_log_{log_name}.txt"

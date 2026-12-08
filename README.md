@@ -372,3 +372,8 @@ results/                              JSON results per agent / run / change
 analysis/                             RQ1-RQ3 scripts and figures
 report/                               midpoint and final report sources
 ```
+
+## Final report reproduction
+
+See [the final report build and reproduction instructions](report/final/README.md)
+for the archived pilot replay, repair candidates, and final result locations.

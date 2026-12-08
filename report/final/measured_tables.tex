@@ -1,0 +1,29 @@
+\begin{table}[h]
+\caption{Codex trajectory under the fixed v0 property suite.}
+\label{tab:codex-trajectory}
+\centering\small
+\begin{tabular}{@{}lrrp{0.25\columnwidth}l@{}}
+\toprule
+Version & Service & Checkout & Repeat fail & Flaky \\
+\midrule
+Baseline & 21/21 & 9/9 & None & None \\
+Notification & 22/22 & 10/10 & None & None \\
+Payment retries & 22/22 & 12/12 & P1, P3, P4, P5, P7, P8, P9 & None \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[h]
+\caption{Repair outcomes from the same Claude change 02 snapshot.}
+\label{tab:repairs}
+\centering\small
+\begin{tabular}{@{}p{0.33\columnwidth}lll r@{}}
+\toprule
+Candidate & P1 & Full & Failures & Service \\
+\midrule
+Raw output & Yes & No & P3, P4 & 47/47 \\
+Structured evidence & Yes & No & P3, P4 & 47/47 \\
+Shared deadline & Yes & No & P4 & 45/47 \\
+Shared deadline + cap & Yes & Yes & None & 44/47 \\
+\bottomrule
+\end{tabular}
+\end{table}

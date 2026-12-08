@@ -766,4 +766,3 @@ order-1  | INFO:     172.18.0.1:37030 - "GET /admin/orders?status=PENDING HTTP/1
 order-1  | INFO:     172.18.0.1:37030 - "GET /admin/orders?status=PENDING HTTP/1.1" 200 OK
 order-1  | INFO:     172.18.0.1:37030 - "POST /admin/reset HTTP/1.1" 200 OK
 ```
-

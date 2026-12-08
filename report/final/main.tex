@@ -1,0 +1,41 @@
+\PassOptionsToPackage{expansion=false}{microtype}
+\documentclass[sigconf,nonacm]{acmart}
+
+\usepackage{tikz}
+\usetikzlibrary{positioning}
+
+\settopmatter{printacmref=false}
+\setcopyright{none}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\acmConference[CS 59300-ASE]{CS 59300-ASE}{Fall 2026}{West Lafayette, IN}
+\acmYear{2026}
+\acmDOI{}
+\acmISBN{}
+
+\setlength{\emergencystretch}{1em}
+\begin{document}
+
+\title[Reliability Regressions in AI-Maintained Microservices]{It Worked Yesterday: Detecting and Repairing Reliability Regressions in Microservices Maintained by AI Coding Agents}
+
+\author{Vedant Prabhu}
+\affiliation{%
+  \institution{Purdue University}
+  \city{West Lafayette}
+  \state{Indiana}
+  \country{USA}}
+\email{prabhu76@purdue.edu}
+
+\author{Yash Tembhurnikar}
+\affiliation{%
+  \institution{Purdue University}
+  \city{West Lafayette}
+  \state{Indiana}
+  \country{USA}}
+\email{ytembhur@purdue.edu}
+
+\renewcommand{\shortauthors}{Prabhu and Tembhurnikar}
+
+\input{paper}
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{refs}
+\end{document}

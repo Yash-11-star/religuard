@@ -1,0 +1,83 @@
+\begin{abstract}
+A coding agent can satisfy a feature request while weakening how a service handles failure. We built a Docker Compose checkout benchmark and ReliGuard, a harness that evaluates prewritten failure guarantees after each edit. Five clean baseline runs passed all nine functional tests and all 12 reliability checks. The reliability checks caught five of six planted mutations, compared with one caught by the functional tests. In a two-change Claude Code pilot, a payment retry patch passed all 47 agent-visible tests while violating three properties. The patch replaced the shared checkout deadline with a separate 20-second payment window and attempted a payment 11 times during a burst of transient errors. A fresh Codex CLI run passed 34 visible tests after its retry patch, while seven reliability cases failed. Codex returned a pending response and kept retrying in the background. In one paired Codex repair trial, raw and structured feedback each restored the targeted property, and both left two other properties failing. The trajectories and repair trial show how retry designs can weaken different parts of the checkout contract.
+\par\smallskip
+\noindent\textbf{Repository and reproduction materials}\par\noindent\href{https://github.com/Yash-11-star/religuard/tree/final-study-harness}{github.com/Yash-11-star/religuard (final-study-harness)}
+\end{abstract}
+\maketitle
+
+\section{Introduction}
+A checkout can succeed under normal load even after a code change removes the deadline that limits waits for Payment. The effect surfaces when Payment slows down or becomes unavailable. We call a guarantee that passes on one version and reproducibly fails on the next under the same fault a \emph{reliability regression}. Our goal is to make those failures visible during sequential code changes, when an agent can modify both the application and the tests it uses for validation.
+
+We ask (RQ1) which regressions appear in a sequential agent pilot, (RQ2) which injected faults and code changes explain the observed failures, and (RQ3) whether structured failure evidence improves repair. We address RQ1 and RQ2 with two short trajectories and study RQ3 in one paired repair trial. The original plan called for 72 evolved versions across three agents. The final evaluation uses the recorded Claude Code trajectory, a replay of its two archived patches, and a fresh two-change Codex CLI trajectory. The subject system remains on Docker Compose.
+
+\section{Related Work}
+SWE-bench evaluates issue resolution through executable tests in existing repositories~\cite{jimenez2024swebench}. SWE-EVO and EvoClaw evaluate longer change sequences~\cite{le2025sweevo,deng2026evoclaw}. We adopt the sequential setting and evaluate predefined behavioral guarantees under injected faults. Filibuster supplies service-level fault injection during functional testing~\cite{meiklejohn2021filibuster}; the retry failures documented by Stoica et al. inform our choice of deadline, attempt and idempotency checks~\cite{stoica2024retry}. We use a fixed suite as a measurement instrument across versions. Self-Debugging and ChatRepair motivate the use of execution feedback in repair~\cite{chen2024selfdebug,xia2024chatrepair}. Our structured condition adds the injected fault, expected invariant, measured behavior and introducing change to the failing case and output.
+
+\section{Approach and Study Design}
+\subsection{Checkout system}
+Order reserves Inventory, charges through Payment, and commits or releases stock. Each service stores data in PostgreSQL. Order reaches Payment, Inventory and its own database through Toxiproxy. Payment exposes a controlled 503/decline switch and counters for charge attempts and successful charges. The baseline uses a 2.5-second checkout deadline, at most three attempts per dependency call, and stable charge idempotency keys. A finalizer and a stale-order reaper handle work that persists after checkout returns.
+
+\begin{table}[t]
+\caption{Prewritten failure guarantees. P6 and P8 each contribute two test cases.}
+\centering\small
+\begin{tabular}{@{}lp{0.77\columnwidth}@{}}
+\toprule
+Property & Guarantee under the configured fault \\
+\midrule
+P1--P3 & Error within 3 s for slow Payment, slow Inventory, or unavailable Payment \\
+P4 & A burst of ten HTTP 503s results in an error with at most three payment attempts \\
+P5--P6 & One charge after a lost response or duplicate checkout delivery \\
+P7 & Checkout succeeds within 10 s after Payment recovers \\
+P8 & Checkout releases reserved stock within 5 s after a failed payment \\
+P9 & No pending orders remain 5 s after faults clear \\
+P10 & Database delay yields a JSON error within 3 s and checkout recovers \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{ReliGuard evaluation}
+We wrote ten properties before the agent edited the code. P1--P3 cover response bounds under dependency delay and outage, P4 bounds retries, P5--P6 test exactly-once charging under lost responses or repeated delivery, P7 checks recovery, P8 checks compensation, P9 checks for orders stuck pending, and P10 tests database delay. P6 and P8 each have two cases. Each check observes HTTP or externally visible state. The harness resets the environment across cases.
+
+We run each version's current service tests and its separate checkout suite when present. The nine tagged functional cases used for baseline and mutation testing are distinct from the historical pilot's service tests. We load the independent property suite from a separate temporary directory. A first failure triggers one isolated rerun. The analysis labels a newly failing property only when it passed on the previous version. It reports flaky checks separately and rejects comparisons with different case sets. The public evidence builder generates two inputs from the same failure. Both contain the case and recorded assertion output. The structured input adds fault context, expected behavior, observed measurements, available Order logs and the introducing patch.
+
+The paired repair trial gives Codex one task per feedback condition. Both start from the identical recorded Claude change 02 tree, target P1, and ask the agent to preserve transient-payment recovery and existing tests. We evaluate the returned application patches without modifying the archived test suite. We record restoration of P1, the full property-suite outcome, the visible service-test outcomes, and newly failing properties. Our acceptance check requires every prewritten property case and every preserved service test to pass.
+
+\subsection{Evaluation}
+We use three complementary checks. Stability uses five reset-and-rerun trials on the unmodified baseline. Sensitivity compares the nine no-fault functional cases with the 12 reliability cases across six one-at-a-time Order mutations. The pilot follows a single Claude Code 2.1.309 trajectory through a Notification request and then a request to retry transient Payment failures. The agent sees prewritten product prompts and its own tests. We replay the archived patches with the corrected tagged property suite for baseline and both pilot changes. Replay measures the behavior of recorded patches and adds no independent agent trial. A fresh Codex CLI run receives the same two product requests sequentially, starting from the tagged and scrubbed baseline. Codex CLI 0.171.0-alpha.13.2 uses its account-default model in workspace-write mode. The agent could read files outside its working directory and could not control the Docker engine. We evaluate patches externally and treat this as an exploratory comparison with the earlier Claude trajectory, whose fixture layout and agent permissions differed.
+
+\section{Results}
+\subsection{Baseline and mutation sensitivity}
+The five committed baseline runs each passed 9/9 functional cases and 12/12 property cases. Property-suite duration was 24.73--26.52 seconds. The reliability cases caught five mutations, and the functional cases caught one. The overlap was the skipped stock release, which both suites caught. The mutation increasing the database timeout survived because the outer checkout deadline still bounded the measured response.
+
+\begin{table}[h]
+\caption{Planted mutations and detection in the committed experiment.}
+\centering\small
+\begin{tabular}{lll}
+\toprule
+Mutation & Functional caught & Properties caught \\
+\midrule
+Raised retry cap & No & P4 \\
+Relaxed timeouts & No & P1, P2, P9 \\
+Changed charge key & No & P5 \\
+Skipped stock release & Yes & P8 \\
+Removed stale-order reaper & No & P9 \\
+Raised database timeout & No & None \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Claude Code pilot}
+The Notification patch passed its 43 visible tests. The retry patch passed 47 visible tests and failed P1, P3 and P4 on the corrected property suite. In the original corrected measurement, slow Payment produced an HTTP 504 in 18.60--20.01 seconds, and a Payment outage produced an HTTP 503 in 18.74--18.80 seconds. The HTTP 503 burst produced 11 calls before success. The code change raised the retry cap from three to 30 and replaced the shared deadline for Payment with a separate 20-second window. It also rewrote the visible test that previously required a response within three seconds. The retry behavior pursued the requested persistence, making the attempt-limit failure a requirement tension. The loss of the checkout latency guarantee was a collateral failure.
+
+The pilot exposed two measurement issues. P4 initially asserted the response status before recording attempts, so a final success hid the count. P8 used a finite burst to model failure, but the changed code could wait out the burst and correctly commit stock. The corrected P4 records attempts before judging the response. The corrected P8 keeps Payment down through the checkout.
+
+\input{replay}
+\input{measured_tables}
+
+\section{Discussion and Future Work}
+Independent checks matter because visible tests and implementation can change together. The case study also shows that a fault scenario must preserve its intended condition across implementations. A finite burst tests persistence and retry bounds, while a sustained outage tests cleanup once checkout gives up. The repair task exposes a concrete conflict. The archived visible suite expects synchronous success when Payment returns after a four-second outage. P3 requires an HTTP 503 within three seconds while Payment is down. At three seconds those cases can have the same observable history. The visible test that expects success after four HTTP 503s also requires at least five calls, whereas P4 caps calls at three for a burst that is still ongoing after the third response. A product decision is needed about which contract to preserve. One possible design would acknowledge pending work and publish separate bounds for eventual completion, attempts, cancellation, and stock release. Those bounds would need their own tests.
+
+Our benchmark has one small system, six selected mutations, two short agent trajectories and one paired repair task. These data demonstrate a failure mechanism and do not estimate prevalence across agents or applications. The Notification path receives no direct fault injection, and the lost-response property checks for duplicate charges without establishing that a customer charged for a failed order eventually receives a refund. A single rerun reduces the influence of one-off failures but provides little information about intermittent behavior. A stronger evaluation would add independent runs, fault coverage for dependencies introduced by the agent, and repeated paired repair tasks with independent feature-preservation tests and randomized feedback order.
+
+\section{Conclusion}
+ReliGuard's independent checks exposed deadline and retry failures in an agent patch whose 47 visible tests passed. Baseline and mutation evidence characterize the measurement instrument, and archived patches make the pilot behavior reproducible. Both feedback conditions restored the selected property in one repair trial, and full-suite validation detected the two remaining failures. These results motivate checking the original failure guarantees throughout software evolution and making any changes to the checkout contract explicit.

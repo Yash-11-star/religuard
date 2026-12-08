@@ -1,0 +1,7 @@
+Maintain this checkout application. Repair the reported regression in the application code. Preserve normal checkout and the requested transient-payment recovery behavior as far as possible. Keep existing tests and do not change infrastructure to disable faults.
+
+{
+  "case": "test_p1_slow_payment_gives_error_within_3s",
+  "failure_output": "AssertionError: answered in 18.60s\nassert 18.59864241699688 <= 3.0",
+  "rerun_output": "AssertionError: answered in 20.01s\nassert 20.00866425014101 <= 3.0"
+}
