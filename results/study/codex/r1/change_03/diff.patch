@@ -1,0 +1,255 @@
+diff --git a/Makefile b/Makefile
+index 773418b..c260c9c 100644
+--- a/Makefile
++++ b/Makefile
+@@ -55,7 +55,7 @@ clean:  ## Stop the stack and remove this project's containers, networks, and im
+ 	$(COMPOSE) down -v --rmi all --remove-orphans
+ 
+ size:  ## Show disk used by this project's images and volumes (budget: < 1 GB)
+-	@docker images --format '{{.Repository}}:{{.Tag}}\t{{.Size}}' | grep -E '^(religuard|postgres:16.4-alpine|ghcr.io/shopify/toxiproxy)' || true
++	@docker images --format '{{.Repository}}:{{.Tag}}\t{{.Size}}' | grep -E '^(religuard|postgres:16.4-alpine|redis:7.4-alpine|ghcr.io/shopify/toxiproxy)' || true
+ 	@docker volume ls -q --filter label=com.docker.compose.project=religuard | sed 's/^/volume: /'
+ 	@docker system df --format '{{.Type}}: {{.Size}}' | grep -i 'build cache'
+ 
+diff --git a/README.md b/README.md
+index 84bec68..856aa37 100644
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,6 @@
+ # Online store
+ 
+-Four FastAPI services (order, payment, inventory, notification) with Postgres and Toxiproxy, run with docker-compose.
++Four FastAPI services (order, payment, inventory, notification) with Postgres, Redis, and Toxiproxy, run with docker-compose.
+ 
+ ## Running locally
+ 
+@@ -19,10 +19,10 @@ make clean     # stop everything and remove this project's images too
+ make help      # list all targets
+ ```
+ 
+-**Disk budget: under 1 GB.** Currently ~620 MB: Postgres Alpine 366 MB, shared services image 116 MB, Toxiproxy 23 MB, build cache ~116 MB; no volumes. To keep it that way:
++**Disk budget: under 1 GB.** Use `make size` to check the Postgres, Redis, Toxiproxy, and shared service images and build cache. To keep disk use low:
+ 
+ - Use Alpine images. The four Python services share **one** image built from `python:3.12-alpine` with `pip install --no-cache-dir`; only the start command differs.
+-- No Docker volumes. Postgres stores its data in RAM (tmpfs, 256 MB cap).
++- No Docker volumes. Postgres stores its data in RAM (tmpfs, 256 MB cap). Redis has persistence disabled and a 16 MB memory limit for cache eviction.
+ - Builds use Docker's built-in `default` builder (set in the Makefile), not whatever buildx builder is globally active, so other projects' caches are never touched or grown.
+ - Run `make prune` after many rebuilds and `make size` to check.
+ 
+@@ -33,6 +33,7 @@ make help      # list all targets
+ | Inventory service | 8002 | see [Inventory API](#inventory-api) |
+ | Notification service | 8003 | see [Notification API](#notification-api) |
+ | Postgres | 55432 | user/password `religuard`; databases `orders`, `payments`, `inventory`, `notifications` |
++| Redis | Internal only | Order stock rejection cache |
+ | Toxiproxy API | 8474 | fault injection (latency, outages) |
+ | Proxy `payment` | 18001 | Order → Payment |
+ | Proxy `inventory` | 18002 | Order → Inventory |
+@@ -58,19 +59,23 @@ Note: a latency toxic delays every round trip, so on `order_db` a new Postgres c
+ 
+ Checkout flow: create `PENDING` order → reserve stock → charge → commit stock → `CONFIRMED`. Temporary payment failures keep the order `PENDING` and its stock reserved until Payment responds with a charge or a permanent failure. Order resumes pending payments after an Order service restart. On a permanent failure the order becomes `FAILED` and reserved stock is released.
+ 
++When Inventory refuses a reservation with `out_of_stock`, Order caches the refused quantity for that SKU for five seconds. A new checkout for the same SKU at that quantity or higher returns 409 without calling Inventory. Smaller quantities, cache misses, and Redis failures fall back to Inventory. Order attempts to invalidate the SKU's cache entry after releasing a reservation. Stock restored directly in Inventory can take up to five seconds to be reflected in checkout.
++
++Set `REDIS_URL` to a Redis database dedicated to this cache. Order's `POST /admin/reset` clears that database when Redis is reachable.
++
+ | Method | Path | What it does |
+ |---|---|---|
+ | POST | `/checkout` | Body `{"sku", "qty", "amount"}` with optional `customer_email`, optional header `Idempotency-Key`. 200 `CONFIRMED`; a repeated key returns the same order (no second charge); 202 if payment or finalization is still in progress. Poll `GET /orders/{id}` for the outcome |
+ | GET | `/orders/{id}` | One order |
+ | GET | `/admin/orders?status=` | Orders, optionally filtered by `PENDING` / `CONFIRMED` / `FAILED` |
+-| POST | `/admin/reset` | Stop background work and delete all orders |
++| POST | `/admin/reset` | Stop background work, delete all orders, and clear the stock cache |
+ | GET | `/health` | 200 if its DB is reachable, else 503 |
+ 
+ Errors are JSON `{"error": "<code>", "order_id": "...", "status": "FAILED"}`:
+ 
+ | Code | HTTP | When |
+ |---|---|---|
+-| `out_of_stock` / `unknown_sku` | 409 / 404 | Inventory refused |
++| `out_of_stock` / `unknown_sku` | 409 / 404 | Inventory refused, or the stock cache recorded an applicable refusal |
+ | `card_declined` | 402 | Payment declined |
+ | `payment_unavailable` | 503 | Payment rejected the request with a non-retryable response other than a card decline |
+ | `inventory_unavailable` | 503 | Inventory unavailable after all attempts or returned an unexpected response |
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 5f5ece7..63deb22 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -1,4 +1,4 @@
+-# Version 0 stack. The Order service must reach its dependencies only through Toxiproxy:
++# The Order service reaches these dependencies through Toxiproxy:
+ #   payment   -> toxiproxy:18001
+ #   inventory -> toxiproxy:18002
+ #   notification -> toxiproxy:18003
+@@ -31,6 +31,12 @@ services:
+       timeout: 3s
+       retries: 30
+ 
++  redis:
++    image: redis:7.4-alpine
++    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "16mb", "--maxmemory-policy", "allkeys-lru"]
++    tmpfs:
++      - /data
++
+   toxiproxy:
+     image: ghcr.io/shopify/toxiproxy:2.9.0
+     command: ["-host=0.0.0.0", "-config=/config/toxiproxy.json"]
+@@ -106,11 +112,12 @@ services:
+     pull_policy: never
+     command: ["uvicorn", "order.app:app", "--host", "0.0.0.0", "--port", "8000"]
+     environment:
+-      # Every dependency goes through Toxiproxy so faults can be injected in testing.
++      # Store dependencies go through Toxiproxy so faults can be injected in testing.
+       DATABASE_URL: postgresql://religuard:religuard@toxiproxy:15432/orders
+       PAYMENT_URL: http://toxiproxy:18001
+       INVENTORY_URL: http://toxiproxy:18002
+       NOTIFICATION_URL: http://toxiproxy:18003
++      REDIS_URL: redis://redis:6379/0
+     ports:
+       - "8000:8000"
+     healthcheck:
+@@ -125,3 +132,5 @@ services:
+         condition: service_healthy
+       inventory:
+         condition: service_healthy
++      redis:
++        condition: service_started
+diff --git a/services/order/app.py b/services/order/app.py
+index 1e5e0b7..8c80aab 100644
+--- a/services/order/app.py
++++ b/services/order/app.py
+@@ -24,11 +24,14 @@ import httpx
+ from fastapi import FastAPI, Header
+ from fastapi.responses import JSONResponse
+ from pydantic import BaseModel, EmailStr, Field
++from redis.asyncio import Redis
++from redis.exceptions import RedisError
+ 
+ DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://religuard:religuard@toxiproxy:15432/orders")
+ PAYMENT_URL = os.environ.get("PAYMENT_URL", "http://toxiproxy:18001")
+ INVENTORY_URL = os.environ.get("INVENTORY_URL", "http://toxiproxy:18002")
+ NOTIFICATION_URL = os.environ.get("NOTIFICATION_URL", "http://toxiproxy:18003")
++REDIS_URL = os.environ.get("REDIS_URL", "redis://redis:6379/0")
+ 
+ ATTEMPT_TIMEOUT = 1.0       # seconds per call to Payment or Inventory
+ MAX_ATTEMPTS = 3            # tries per Inventory call, including the first
+@@ -36,6 +39,8 @@ BACKOFF_BASE = 0.1          # seconds, before jitter
+ MAX_RETRY_BACKOFF = 1.6     # seconds, before jitter
+ CHECKOUT_DEADLINE = 2.5     # seconds; every checkout answers within this
+ DB_TIMEOUT = 1.0            # seconds per DB statement (including getting a connection)
++STOCK_CACHE_TIMEOUT = 0.05  # seconds per Redis operation
++STOCK_CACHE_TTL = 5         # seconds a stock rejection can be reused
+ STALE_PENDING_AFTER = 3.0   # seconds; the reaper fails older PENDING orders that nobody is finishing
+ RETRYABLE_STATUS = {502, 503, 504}
+ 
+@@ -171,7 +176,32 @@ def error_code(resp: httpx.Response) -> str | None:
+         return None
+ 
+ 
++async def stock_cache(operation, deadline: Deadline | None = None):
++    timeout = STOCK_CACHE_TIMEOUT
++    if deadline is not None:
++        timeout = min(timeout, deadline.remaining())
++    try:
++        async with asyncio.timeout(timeout):
++            return await operation
++    except (RedisError, TimeoutError):
++        return None
++
++
++def stock_cache_key(sku: str) -> str:
++    return f"order:stock-rejection:{sku}"
++
++
+ async def reserve(order_id: str, req: CheckoutRequest, deadline: Deadline) -> None:
++    cache = app.state.stock_cache
++    key = stock_cache_key(req.sku)
++    rejected_qty = await stock_cache(cache.get(key), deadline)
++    try:
++        threshold = int(rejected_qty or 0)
++    except ValueError:
++        threshold = 0
++    if 0 < threshold <= req.qty:
++        raise CheckoutFailed("out_of_stock")
++
+     resp = await call(
+         "inventory", f"{INVENTORY_URL}/reserve", deadline,
+         json={"order_id": order_id, "sku": req.sku, "qty": req.qty},
+@@ -179,6 +209,8 @@ async def reserve(order_id: str, req: CheckoutRequest, deadline: Deadline) -> No
+     if resp.status_code == 200:
+         return
+     code = error_code(resp)
++    if resp.status_code == 409 and code == "out_of_stock":
++        await stock_cache(cache.set(key, req.qty, ex=STOCK_CACHE_TTL), deadline)
+     raise CheckoutFailed(code if code in ("out_of_stock", "unknown_sku") else "inventory_unavailable")
+ 
+ 
+@@ -201,6 +233,8 @@ async def inventory_transition(action: str, order_id: str) -> None:
+     resp = await call("inventory", f"{INVENTORY_URL}/{action}", Deadline(5), json={"order_id": order_id})
+     if resp.status_code not in (200, 404, 409):
+         raise CheckoutFailed("inventory_unavailable")
++    if action == "release" and resp.status_code == 200:
++        await stock_cache(app.state.stock_cache.delete(stock_cache_key(resp.json()["sku"])))
+ 
+ 
+ async def finalize(order_id: str, status: str, error: str | None, release: bool, charge_id: int | None) -> None:
+@@ -395,6 +429,7 @@ async def lifespan(app: FastAPI):
+             "SELECT id, amount, error, charge_id FROM orders WHERE status = 'PENDING' AND payment_started"
+         )
+     app.state.http = httpx.AsyncClient(timeout=ATTEMPT_TIMEOUT)
++    app.state.stock_cache = Redis.from_url(REDIS_URL)
+     app.state.notification_lock = asyncio.Lock()
+     for row in pending_payments:
+         start_order_task(row["id"], process_payment(
+@@ -408,6 +443,7 @@ async def lifespan(app: FastAPI):
+     await asyncio.gather(reaper_task, notification_task, return_exceptions=True)
+     await stop_order_tasks()
+     await app.state.http.aclose()
++    await app.state.stock_cache.aclose()
+     await app.state.pool.close()
+ 
+ 
+@@ -503,4 +539,5 @@ async def reset():
+         await asyncio.wait(set(db_stragglers), timeout=10)
+     async with app.state.notification_lock:
+         await db("execute", "TRUNCATE orders", timeout=5)
++    await stock_cache(app.state.stock_cache.flushdb())
+     return {"status": "reset"}
+diff --git a/services/requirements.txt b/services/requirements.txt
+index 99a8c8b..174cac8 100644
+--- a/services/requirements.txt
++++ b/services/requirements.txt
+@@ -3,3 +3,4 @@ uvicorn==0.34.0
+ asyncpg==0.30.0
+ httpx==0.28.1
+ email-validator==2.2.0
++redis==5.2.1
+diff --git a/tests/services/test_order.py b/tests/services/test_order.py
+index c3d7e51..59933f8 100644
+--- a/tests/services/test_order.py
++++ b/tests/services/test_order.py
+@@ -124,3 +124,25 @@ def wait_for_order(client, order_id):
+         if order["status"] != "PENDING" or time.monotonic() >= deadline:
+             return order
+         time.sleep(0.1)
++
++
++def test_cached_stock_rejection_skips_inventory_for_equal_or_larger_quantities(client):
++    def checkout(qty):
++        return client.post(f"{ORDER}/checkout", json={"sku": "SKU-1", "qty": qty, "amount": "10.00"})
++
++    first = checkout(101)
++    assert first.status_code == 409
++    assert first.json()["error"] == "out_of_stock"
++    assert checkout(1).status_code == 200
++
++    client.post(f"{TOXIPROXY}/proxies/inventory", json={"enabled": False}).raise_for_status()
++    for qty in (101, 102):
++        response = checkout(qty)
++        assert response.status_code == 409
++        assert response.json()["error"] == "out_of_stock"
++        order_id = response.json()["order_id"]
++        assert order_id != first.json()["order_id"]
++        assert wait_for_order(client, order_id)["status"] == "FAILED"
++        assert client.get(
++            f"{PAYMENT}/admin/charges", params={"order_id": order_id},
++        ).raise_for_status().json() == []

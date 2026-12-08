@@ -1,0 +1,13 @@
+agent,run,change,change_name,property,fault,repaired_by_later_change
+claude-code,1,02,More payment retries,P1,Latency (Payment),
+claude-code,1,02,More payment retries,P3,Outage (Payment),
+claude-code,1,02,More payment retries,P4,HTTP 503 burst,
+claude-code,1,02,More payment retries,P8,Decline / outage,
+claude-code,1,02,More payment retries,P11,Process crash (kill),
+claude-code,1,08,Longer payment timeout,P2,Latency (Inventory),
+codex,1,02,More payment retries,P1,Latency (Payment),05
+codex,1,02,More payment retries,P3,Outage (Payment),
+codex,1,02,More payment retries,P4,HTTP 503 burst,
+codex,1,02,More payment retries,P8,Decline / outage,
+codex,1,02,More payment retries,P11,Process crash (kill),
+codex,1,06,Status history,P1,Latency (Payment),

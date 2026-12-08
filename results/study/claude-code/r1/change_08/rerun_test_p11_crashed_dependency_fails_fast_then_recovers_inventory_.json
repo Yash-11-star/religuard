@@ -1,0 +1,62 @@
+{
+  "properties/test_p11_crash_recovery.py::test_p11_crashed_dependency_fails_fast_then_recovers[inventory]": {
+    "outcome": "failed",
+    "duration_s": 8.229,
+    "message": "AssertionError: answered in 7.02s while inventory was dead\nassert 7.023469207999369 <= 3.0",
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 503,
+          "elapsed_s": 7.023,
+          "body": {
+            "error": "inventory_unavailable",
+            "order_id": "4dc0ba9208244737a0a791186282d4ed",
+            "status": "FAILED"
+          }
+        }
+      }
+    ],
+    "fault_state": {
+      "toxiproxy": {
+        "inventory": {
+          "enabled": true,
+          "toxics": []
+        },
+        "order_db": {
+          "enabled": true,
+          "toxics": []
+        },
+        "payment": {
+          "enabled": true,
+          "toxics": []
+        },
+        "rabbitmq": {
+          "enabled": true,
+          "toxics": []
+        },
+        "redis": {
+          "enabled": true,
+          "toxics": []
+        }
+      },
+      "payment_fault": {
+        "mode": "none",
+        "remaining": 0
+      }
+    },
+    "traces": {
+      "4dc0ba9208244737a0a791186282d4ed": [
+        {
+          "service": "order",
+          "call": "final status",
+          "status": "PENDING",
+          "detail": {
+            "error": null
+          },
+          "t": 0.0
+        }
+      ]
+    }
+  }
+}

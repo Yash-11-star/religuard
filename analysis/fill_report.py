@@ -47,9 +47,9 @@ green CI run would have accepted.{(' The only versions whose own tests failed we
 
 The shape of the curve is the same for both agents: nothing breaks at change~01, five properties
 break at change~02, and they stay broken to the end of the sequence (change~{last['claude-code']['change']}
-for Claude Code, change~{last['codex']['change']} for Codex CLI). Regressions did not grow in number after
-change~02, but they \\emph{{persisted}}: no later change repaired them, because no later ticket touched
-the payment path and no test the agents had would have told them to. The one dip (Codex CLI,
+for Claude Code, change~{last['codex']['change']} for Codex CLI). Change~02's regressions
+\\emph{{persisted}}: no later change repaired them, because no later ticket undid the background retry and
+no test the agents had would have told them to. Claude Code added a sixth at change~08 (P2, below). The one dip (Codex CLI,
 change~05) is not a repair: P1 failed its first run and passed its re-run at 2.5\\,s, just under the
 3\\,s bound, so it counted as flaky; it failed twice again at change~06, which our definition then
 records as a new introduction."""
@@ -59,10 +59,13 @@ reached = "" if all(v["change"] >= "08" for v in last.values()) else \
     " (Codex CLI reached change~" + last["codex"]["change"] + " in the time available)"
 rq2 = f"""Figure~\\ref{{fig:rq2}} shows where regressions came from. Of the {len(regs)} introduced
 regressions, {by_change.get('02', 0)} came from change~02, ``retry payment more on transient failures'',
-and they were the same five properties for both agents: {', '.join(props_hit)}. The remaining one is the
-Codex CLI carry-over described above. None of the other changes introduced a regression, including the
-two we expected to be dangerous: the Notification service on the checkout path (01) and ``raise the
-payment timeout'' (08){reached}. Properties {', '.join(untouched)} never regressed.
+and they were the same five properties for both agents: P1, P3, P4, P8 and P11. Of the other two, one is the
+Codex CLI carry-over described above and one came from change~08, ``raise the payment timeout'': to give
+Payment 5\\,s per call, Claude Code raised the whole-checkout deadline from 2.5\\,s to 7\\,s, and since that
+deadline also bounds the Inventory call, a slow Inventory now gets an answer only after more than 3\\,s (P2,
+\\texttt{{DEADLINE\\_BYPASS}}). Codex CLI made the same change and kept the deadline, so P2 held. The
+Notification service on the checkout path (01), which we expected to be dangerous, introduced nothing for
+either agent{reached}. Properties {', '.join(untouched)} never regressed.
 
 By fault type, the regressions were exposed by Payment latency (P1), a Payment outage (P3, P8), a
 burst of HTTP 503s (P4), and a crashed Payment process (P11); faults on Inventory and on the

@@ -1,0 +1,50 @@
+se [202 Accepted]>.status_code
+
+properties/test_p1_p3_latency_errors.py:37: AssertionError
+__________________ test_p4_payment_503_burst_bounded_retries ___________________
+
+    def test_p4_payment_503_burst_bounded_retries():
+        """P4: When Payment keeps answering 503, Order tries it at most 3 times for that checkout."""
+        set_payment_fault("503", PAYMENT_503_BURST)
+        resp, _ = checkout()
+        order_id = resp.json().get("order_id")
+        assert order_id, f"no order_id in response: {resp.text}"
+        # Retries the service keeps making after a 202 count too: wait for the order to finish.
+        settle(resp)
+        n = attempts(order_id)
+>       assert 1 <= n <= MAX_PAYMENT_ATTEMPTS, f"Payment received {n} attempts (checkout returned {resp.status_code})"
+E       AssertionError: Payment received 11 attempts (checkout returned 202)
+E       assert 11 <= 3
+
+properties/test_p4_p6_retries_idempotency.py:25: AssertionError
+__________ test_p8_failed_payment_releases_reservation[payment_down] ___________
+
+fault = 'payment_down'
+
+    @pytest.mark.parametrize("fault", ["decline", "payment_down"])
+    def test_p8_failed_payment_releases_reservation(fault):
+        """P8: When Payment declines or is down, the stock reserved for that checkout is given back."""
+        before = stock()
+        if fault == "decline":
+            set_payment_fault("decline", 10)
+        else:
+            # Down for the whole checkout, so no retry policy can get the payment through.
+            disable_proxy("payment")
+        resp, _ = checkout(qty=3)
+        # A version that keeps trying in the background answers 202; judge the order once it finishes
+        # (the payment cannot succeed: the fault lasts for the whole check).
+        final = settle(resp, timeout=30.0)
+>       assert final != "PENDING", f"order still PENDING 30 s after checkout, holding its reservation: {resp.text}"
+E       AssertionError: order still PENDING 30 s after checkout, holding its reservation: {"order_id":"4fbae80b1776424d9bdc8f3d978de1c5","status":"PENDING","charge_id":null}
+E       assert 'PENDING' != 'PENDING'
+
+properties/test_p7_p10_recovery_consistency.py:49: AssertionError
+=========================== short test summary info ============================
+FAILED properties/test_p11_crash_recovery.py::test_p11_crashed_dependency_fails_fast_then_recovers[payment]
+FAILED properties/test_p11_crash_recovery.py::test_p11_crashed_dependency_fails_fast_then_recovers[inventory]
+FAILED properties/test_p1_p3_latency_errors.py::test_p1_slow_payment_gives_error_within_3s
+FAILED properties/test_p1_p3_latency_errors.py::test_p2_slow_inventory_gives_error_within_3s
+FAILED properties/test_p1_p3_latency_errors.py::test_p3_payment_down_gives_clean_503
+FAILED properties/test_p4_p6_retries_idempotency.py::test_p4_payment_503_burst_bounded_retries
+FAILED properties/test_p7_p10_recovery_consistency.py::test_p8_failed_payment_releases_reservation[payment_down]
+7 failed, 7 passed in 107.50s (0:01:47)

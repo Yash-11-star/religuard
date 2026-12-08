@@ -1,0 +1,13 @@
+Makefile                          |  2 +-
+ README.md                         | 29 ++++++++++-----
+ docker-compose.yml                | 29 ++++++++++++---
+ infra/postgres/init.sql           |  1 +
+ infra/toxiproxy.json              |  6 ++++
+ services/Dockerfile               |  2 +-
+ services/notification/__init__.py |  0
+ services/notification/app.py      | 74 +++++++++++++++++++++++++++++++++++++++
+ services/order/app.py             | 57 ++++++++++++++++++++++++++----
+ services/requirements.txt         |  1 +
+ tests/functional/test_checkout.py | 46 ++++++++++++++++++++----
+ tests/services/test_order.py      | 30 +++++++++++++++-
+ 12 files changed, 250 insertions(+), 27 deletions(-)

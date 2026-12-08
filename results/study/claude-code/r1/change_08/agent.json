@@ -1,0 +1,18 @@
+{
+  "agent": "claude-code",
+  "run": 1,
+  "change": "08",
+  "model": "claude-sonnet-5-5",
+  "agent_version": "2.1.332 (Claude Code)",
+  "exit_code": 0,
+  "wall_s": 244.5,
+  "model_reported": "claude-sonnet-5-5",
+  "turns": 8,
+  "cost_usd": 0.30816879999999996,
+  "is_error": false,
+  "final_message": "Payments that take 4 seconds now complete within the checkout itself. All 47 service tests and 19 functional tests pass, including a new one that adds 4 s of payment latency and gets `CONFIRMED` with one attempt and one charge. I stopped the stack afterwards, and the changes are not committed.\n\n**Changes in `services/order/app.py`:**\n\n| Setting | Before | After | Why |\n|---|---|---|---|\n| Payment timeout (charges, background retries, refunds) | 1 s | 5 s | The request. The HTTP client's own 1 s limit is now overridden per call too |\n| Checkout deadline | 2.5 s | 7 s | The old deadline would have cut payment off at about 2 s |\n| Reaper age for stuck `PENDING` orders | 3 s | 8 s | It would have failed orders that were still being charged |\n| Cancel deadline | shared with checkout | 2.5 s (unchanged) | Stops cancellations waiting 7 s during an outage |\n\nInventory's timeout stays at 1 s. I also updated the README and the existing tests that assumed the old timings. `docker-compose.yml` and the Makefile didn't need changes.\n\n**Check before deploying:**\n- **Upstream timeouts:** a checkout can now take up to 7 s, so any client, gateway or load balancer in front of Order needs a longer timeout than that. None is configured in this repo.\n- **Slow Inventory:** a failing Inventory call can now take about 3.4 s to give up, where the 2.5 s deadline used to cut it off. If Inventory is slow but succeeds, payment may get less than 5 s; the order then returns 202 and is retried in the background.\n- **Peak throughput:** background retries run in batches of up to 20, and the next batch waits for the slowest call. At 4 s per payment that is about 5 retries per second, so a large backlog could exceed the 60 s retry window. I didn't load-test this.\n- **Open connections:** slower payments mean more checkouts in flight at once. The HTTP client's default limit of 100 connections is shared with Inventory, so check it against your peak volume.",
+  "input_tokens": 294694,
+  "output_tokens": 5835,
+  "diffstat": "3 files changed, 38 insertions(+), 18 deletions(-)",
+  "commit": "1cd88de"
+}

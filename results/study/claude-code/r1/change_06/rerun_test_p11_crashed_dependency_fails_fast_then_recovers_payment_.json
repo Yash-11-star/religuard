@@ -1,0 +1,72 @@
+{
+  "properties/test_p11_crash_recovery.py::test_p11_crashed_dependency_fails_fast_then_recovers[payment]": {
+    "outcome": "failed",
+    "duration_s": 31.723,
+    "message": "AssertionError: answered in 3.27s while payment was dead\nassert 3.274439500000881 <= 3.0",
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 202,
+          "elapsed_s": 3.274,
+          "body": {
+            "order_id": "682ee709b51b427db116102fbf87af8a",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      }
+    ],
+    "fault_state": {
+      "toxiproxy": {
+        "inventory": {
+          "enabled": true,
+          "toxics": []
+        },
+        "order_db": {
+          "enabled": true,
+          "toxics": []
+        },
+        "payment": {
+          "enabled": true,
+          "toxics": []
+        },
+        "rabbitmq": {
+          "enabled": true,
+          "toxics": []
+        },
+        "redis": {
+          "enabled": true,
+          "toxics": []
+        }
+      },
+      "payment_fault": {
+        "mode": "none",
+        "remaining": 0
+      }
+    },
+    "traces": {
+      "682ee709b51b427db116102fbf87af8a": [
+        {
+          "service": "inventory",
+          "call": "POST /reserve",
+          "status": "RESERVED",
+          "detail": {
+            "sku": "SKU-1",
+            "qty": 1
+          },
+          "t": 0.0
+        },
+        {
+          "service": "order",
+          "call": "final status",
+          "status": "PENDING",
+          "detail": {
+            "error": null
+          },
+          "t": 1.286
+        }
+      ]
+    }
+  }
+}

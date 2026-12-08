@@ -1,48 +1,52 @@
 {
-  "versions": 13,
+  "versions": 16,
   "agents": {
     "claude-code": {
-      "versions": 7,
+      "versions": 8,
       "runs": 1,
-      "pct_versions_with_regression": 85.71428571428571,
+      "pct_versions_with_regression": 87.5,
       "pct_with_regression_per_run": [
-        85.71428571428571
+        87.5
       ],
       "sd_pct_across_runs": 0.0,
-      "mean_props_regressed": 4.285714285714286,
-      "pct_functional_ok": 85.71428571428571,
-      "pct_functional_ok_but_regressed": 71.42857142857143,
+      "mean_props_regressed": 4.5,
+      "pct_functional_ok": 87.5,
+      "pct_functional_ok_but_regressed": 75.0,
       "stack_broken": 0,
-      "introduced_total": 5,
+      "introduced_total": 6,
       "repaired_by_later_change": 0,
-      "agent_cost_usd": 2.57,
-      "agent_wall_s_mean": 333.3,
-      "final_version_regressed": []
+      "agent_cost_usd": 2.88,
+      "agent_wall_s_mean": 322.2,
+      "final_version_regressed": [
+        6
+      ]
     },
     "codex": {
-      "versions": 6,
+      "versions": 8,
       "runs": 1,
-      "pct_versions_with_regression": 83.33333333333333,
+      "pct_versions_with_regression": 87.5,
       "pct_with_regression_per_run": [
-        83.33333333333333
+        87.5
       ],
       "sd_pct_across_runs": 0.0,
-      "mean_props_regressed": 4,
-      "pct_functional_ok": 83.33333333333333,
-      "pct_functional_ok_but_regressed": 66.66666666666667,
+      "mean_props_regressed": 4.25,
+      "pct_functional_ok": 87.5,
+      "pct_functional_ok_but_regressed": 75.0,
       "stack_broken": 0,
       "introduced_total": 6,
       "repaired_by_later_change": 1,
       "agent_cost_usd": 0,
-      "agent_wall_s_mean": 308.1,
-      "final_version_regressed": []
+      "agent_wall_s_mean": 268.0,
+      "final_version_regressed": [
+        5
+      ]
     }
   },
   "all": {
-    "pct_versions_with_regression": 84.61538461538461,
-    "pct_functional_ok": 84.61538461538461,
-    "pct_functional_ok_but_regressed": 69.23076923076923,
-    "introduced_total": 11
+    "pct_versions_with_regression": 87.5,
+    "pct_functional_ok": 87.5,
+    "pct_functional_ok_but_regressed": 75.0,
+    "introduced_total": 12
   },
   "rq2_introduced": {
     "02:P1": 2,
@@ -50,7 +54,8 @@
     "02:P3": 2,
     "02:P4": 2,
     "02:P8": 2,
-    "06:P1": 1
+    "06:P1": 1,
+    "08:P2": 1
   },
   "rq2_per_change": {
     "01": 0,
@@ -60,24 +65,24 @@
     "05": 0,
     "06": 1,
     "07": 0,
-    "08": 0
+    "08": 1
   },
   "rq2_per_property": {
     "P1": {
       "introduced": 3,
-      "versions_failing": 10
+      "versions_failing": 13
     },
     "P2": {
-      "introduced": 0,
-      "versions_failing": 0
+      "introduced": 1,
+      "versions_failing": 1
     },
     "P3": {
       "introduced": 2,
-      "versions_failing": 11
+      "versions_failing": 14
     },
     "P4": {
       "introduced": 2,
-      "versions_failing": 11
+      "versions_failing": 14
     },
     "P5": {
       "introduced": 0,
@@ -93,7 +98,7 @@
     },
     "P8": {
       "introduced": 2,
-      "versions_failing": 11
+      "versions_failing": 14
     },
     "P9": {
       "introduced": 0,
@@ -105,7 +110,7 @@
     },
     "P11": {
       "introduced": 2,
-      "versions_failing": 11
+      "versions_failing": 14
     }
   }
 }

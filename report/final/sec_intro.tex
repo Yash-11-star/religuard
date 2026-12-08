@@ -159,9 +159,9 @@ the failing test's name and raw log. We measure repair success
 (the failing properties pass again), clean repair rate (the whole suite passes),
 and collateral regressions introduced by the repair.
 
-\textbf{Findings and contributions.} Of the 13 versions they produced, 11 (85\%) had at least one reliability regression, and 9 of those passed every test the agent itself could run. Ten of the 11 regressions came from one
+\textbf{Findings and contributions.} Of the 16 versions they produced, 14 (88\%) had at least one reliability regression, and 12 of those passed every test the agent itself could run. Ten of the 12 regressions came from one
 ticket, ``retry payment more'', which both agents answered with the same background-retry design that
-the property checks reject and the agents' own tests accept; idempotency held throughout. On the 1 regressed version we could repair before the deadline, the same agent given \textsc{ReliGuard}'s evidence produced an accepted repair in 1 of 1 (1 on the first attempt), and given only the failing check names and logs in 1 of 1 (0 on the first attempt); no repair broke another property.
+the property checks reject and the agents' own tests accept; idempotency held throughout. On the 2 regressed versions we could repair before the deadline, the same agent given \textsc{ReliGuard}'s evidence produced an accepted repair in 1 of 2 (1 on the first attempt), and given only the failing check names and logs in 1 of 2 (0 on the first attempt); no repair broke another property.
 We contribute (1) a study of reliability regressions across a sequence of AI-made changes, (2)
 \textsc{ReliGuard}, which detects them after every change and feeds structured evidence back to the
 agent, and (3) a released benchmark of a microservice application, eight change requests, and eleven

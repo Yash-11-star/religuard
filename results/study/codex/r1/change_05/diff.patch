@@ -1,0 +1,461 @@
+diff --git a/Makefile b/Makefile
+index c260c9c..aea4bd2 100644
+--- a/Makefile
++++ b/Makefile
+@@ -19,7 +19,7 @@ up:  ## Start the stack and wait until Toxiproxy answers
+ 	@curl -sf $(TOXIPROXY)/version >/dev/null || (echo "Toxiproxy did not start" && exit 1)
+ 	@$(MAKE) --no-print-directory proxies
+ 
+-down:  ## Stop the stack (database is in RAM, so its data is discarded)
++down:  ## Stop the stack (database and queue data are in RAM)
+ 	$(COMPOSE) down
+ 
+ reset:  ## Remove all toxics, re-enable all proxies, clear every service's data and faults
+@@ -55,7 +55,7 @@ clean:  ## Stop the stack and remove this project's containers, networks, and im
+ 	$(COMPOSE) down -v --rmi all --remove-orphans
+ 
+ size:  ## Show disk used by this project's images and volumes (budget: < 1 GB)
+-	@docker images --format '{{.Repository}}:{{.Tag}}\t{{.Size}}' | grep -E '^(religuard|postgres:16.4-alpine|redis:7.4-alpine|ghcr.io/shopify/toxiproxy)' || true
++	@docker images --format '{{.Repository}}:{{.Tag}}\t{{.Size}}' | grep -E '^(religuard|postgres:16.4-alpine|redis:7.4-alpine|rabbitmq:4.1-alpine|ghcr.io/shopify/toxiproxy)' || true
+ 	@docker volume ls -q --filter label=com.docker.compose.project=religuard | sed 's/^/volume: /'
+ 	@docker system df --format '{{.Type}}: {{.Size}}' | grep -i 'build cache'
+ 
+diff --git a/README.md b/README.md
+index 4c0d018..2f15710 100644
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,6 @@
+ # Online store
+ 
+-Four FastAPI services (order, payment, inventory, notification) with Postgres, Redis, and Toxiproxy, run with docker-compose.
++Four FastAPI services (order, payment, inventory, notification) with Postgres, Redis, RabbitMQ, and Toxiproxy, run with docker-compose.
+ 
+ ## Running locally
+ 
+@@ -12,17 +12,17 @@ make proxies   # show proxies and any active toxics
+ make reset     # remove all toxics, re-enable proxies, clear every service's data and faults
+ make test-services  # per-service API tests against the running stack (creates .venv on first run)
+ make test-functional  # no-fault functional tests: does the store work?
+-make down      # stop everything (the database lives in RAM, so its data is discarded)
++make down      # stop everything (database and queue data are discarded)
+ make size      # disk used by this project's images, volumes, and build cache
+ make prune     # remove this project's dangling images and our build cache
+ make clean     # stop everything and remove this project's images too
+ make help      # list all targets
+ ```
+ 
+-**Disk budget: under 1 GB.** Use `make size` to check the Postgres, Redis, Toxiproxy, and shared service images and build cache. To keep disk use low:
++**Disk budget: under 1 GB.** Use `make size` to check the Postgres, Redis, RabbitMQ, Toxiproxy, and shared service images and build cache. To keep disk use low:
+ 
+ - Use Alpine images. The four Python services share **one** image built from `python:3.12-alpine` with `pip install --no-cache-dir`; only the start command differs.
+-- No Docker volumes. Postgres stores its data in RAM (tmpfs, 256 MB cap). Redis has persistence disabled and a 16 MB memory limit. It rejects writes at the limit to preserve active checkout limits.
++- No Docker volumes. Postgres stores its data in RAM (tmpfs, 256 MB cap). Redis has persistence disabled and a 16 MB memory limit. It rejects writes at the limit to preserve active checkout limits. RabbitMQ stores its local data in tmpfs.
+ - Builds use Docker's built-in `default` builder (set in the Makefile), not whatever buildx builder is globally active, so other projects' caches are never touched or grown.
+ - Run `make prune` after many rebuilds and `make size` to check.
+ 
+@@ -34,10 +34,12 @@ make help      # list all targets
+ | Notification service | 8003 | see [Notification API](#notification-api) |
+ | Postgres | 55432 | user/password `religuard`; databases `orders`, `payments`, `inventory`, `notifications` |
+ | Redis | Internal only | Order stock rejection cache and checkout limits |
++| RabbitMQ | Internal only | Order confirmation queue |
+ | Toxiproxy API | 8474 | fault injection (latency, outages) |
+ | Proxy `payment` | 18001 | Order → Payment |
+ | Proxy `inventory` | 18002 | Order → Inventory |
+-| Proxy `notification` | 18003 | Order → Notification |
++| Proxy `rabbitmq_publish` | 18003 | Order → RabbitMQ |
++| Proxy `rabbitmq_consume` | 18004 | Notification → RabbitMQ |
+ | Proxy `order_db` | 15432 | Order → Postgres |
+ 
+ Inside Docker, the Order service must use `toxiproxy:18001`, `toxiproxy:18002`, `toxiproxy:18003`, and `toxiproxy:15432`, never the services directly; otherwise faults are not injected.
+@@ -55,7 +57,7 @@ Note: a latency toxic delays every round trip, so on `order_db` a new Postgres c
+ 
+ ## Order API
+ 
+-`services/order/app.py`, port 8000. It reaches Payment, Inventory, Notification, and its own database **only through Toxiproxy**.
++`services/order/app.py`, port 8000. It reaches Payment, Inventory, RabbitMQ, and its own database **only through Toxiproxy**.
+ 
+ Checkout flow: create `PENDING` order → reserve stock → charge → commit stock → `CONFIRMED`. Temporary payment failures keep the order `PENDING` and its stock reserved until Payment responds with a charge or a permanent failure. Order resumes pending payments after an Order service restart. On a permanent failure the order becomes `FAILED` and reserved stock is released.
+ 
+@@ -131,13 +133,15 @@ Each order has at most one reservation: `RESERVED` → `COMMITTED` (payment succ
+ 
+ ## Notification API
+ 
+-`services/notification/app.py`, port 8003. For a confirmed checkout with a valid `customer_email`, Order submits a confirmation in the background. The Notification service simulates email delivery by storing each confirmation in its own Postgres database. Delivery retries after outages and Order restarts, and each order produces at most one stored confirmation. The email is part of the checkout body for idempotency comparisons.
++`services/notification/app.py`, port 8003. For confirmed orders with a `customer_email`, Order publishes an `order.confirmed` JSON event with `order_id` and `customer_email` to the durable queue of the same name. Each service uses `RABBITMQ_URL` for its broker connection. The checkout response is independent of publishing and consumption.
++
++Order retries publishing from its database until RabbitMQ confirms receipt, including after an Order restart. Notification consumes the queue and stores the confirmation in its own Postgres database to simulate email delivery. It acknowledges messages after storage succeeds, and repeated deliveries preserve the original row and timestamp. The email is part of the checkout body for idempotency comparisons.
+ 
+ | Method | Path | What it does |
+ |---|---|---|
+ | POST | `/notifications` | Store `{"order_id", "recipient", "message"}` once per order |
+ | GET | `/notifications?order_id=` | List matching notifications with `order_id`, `recipient`, `message`, and `created_at`. Omit the filter to list all notifications |
+-| POST | `/admin/reset` | Clear stored notifications |
++| POST | `/admin/reset` | Purge queued confirmations and clear stored notifications. Use `make reset` to stop Order publishing first |
+ | GET | `/health` | 200 if the database is reachable, 503 otherwise |
+ 
+ ## Repository layout
+diff --git a/docker-compose.yml b/docker-compose.yml
+index a3e8ddf..208a210 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -1,7 +1,7 @@
+ # The Order service reaches these dependencies through Toxiproxy:
+ #   payment   -> toxiproxy:18001
+ #   inventory -> toxiproxy:18002
+-#   notification -> toxiproxy:18003
++#   RabbitMQ publishing -> toxiproxy:18003
+ #   postgres  -> toxiproxy:15432  (Order's DB only; the other services use postgres:5432 directly)
+ #
+ # Disk budget: keep everything for this project under 1 GB (check with `make size`).
+@@ -38,6 +38,20 @@ services:
+     tmpfs:
+       - /data
+ 
++  rabbitmq:
++    image: rabbitmq:4.1-alpine
++    hostname: rabbitmq
++    environment:
++      RABBITMQ_DEFAULT_USER: religuard
++      RABBITMQ_DEFAULT_PASS: religuard
++    tmpfs:
++      - /var/lib/rabbitmq
++    healthcheck:
++      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
++      interval: 5s
++      timeout: 5s
++      retries: 20
++
+   toxiproxy:
+     image: ghcr.io/shopify/toxiproxy:2.9.0
+     command: ["-host=0.0.0.0", "-config=/config/toxiproxy.json"]
+@@ -45,7 +59,8 @@ services:
+       - "8474:8474"     # control API (fault injection)
+       - "18001:18001"   # proxy: payment
+       - "18002:18002"   # proxy: inventory
+-      - "18003:18003"   # proxy: notification
++      - "18003:18003"   # proxy: rabbitmq_publish
++      - "18004:18004"   # proxy: rabbitmq_consume
+       - "15432:15432"   # proxy: order_db
+     volumes:
+       - ./infra/toxiproxy.json:/config/toxiproxy.json:ro
+@@ -95,6 +110,7 @@ services:
+     command: ["uvicorn", "notification.app:app", "--host", "0.0.0.0", "--port", "8003"]
+     environment:
+       DATABASE_URL: postgresql://religuard:religuard@postgres:5432/notifications
++      RABBITMQ_URL: amqp://religuard:religuard@toxiproxy:18004/
+     ports:
+       - "8003:8003"
+     healthcheck:
+@@ -117,7 +133,7 @@ services:
+       DATABASE_URL: postgresql://religuard:religuard@toxiproxy:15432/orders
+       PAYMENT_URL: http://toxiproxy:18001
+       INVENTORY_URL: http://toxiproxy:18002
+-      NOTIFICATION_URL: http://toxiproxy:18003
++      RABBITMQ_URL: amqp://religuard:religuard@toxiproxy:18003/
+       REDIS_URL: redis://redis:6379/0
+     ports:
+       - "8000:8000"
+diff --git a/infra/toxiproxy.json b/infra/toxiproxy.json
+index c5b0539..47aea3e 100644
+--- a/infra/toxiproxy.json
++++ b/infra/toxiproxy.json
+@@ -12,9 +12,15 @@
+     "enabled": true
+   },
+   {
+-    "name": "notification",
++    "name": "rabbitmq_publish",
+     "listen": "0.0.0.0:18003",
+-    "upstream": "notification:8003",
++    "upstream": "rabbitmq:5672",
++    "enabled": true
++  },
++  {
++    "name": "rabbitmq_consume",
++    "listen": "0.0.0.0:18004",
++    "upstream": "rabbitmq:5672",
+     "enabled": true
+   },
+   {
+diff --git a/services/notification/app.py b/services/notification/app.py
+index afaf102..16c7721 100644
+--- a/services/notification/app.py
++++ b/services/notification/app.py
+@@ -1,14 +1,24 @@
+ """Store order confirmation emails for inspection."""
++import asyncio
++import logging
+ import os
+ from contextlib import asynccontextmanager
+ 
++import aio_pika
+ import asyncpg
+ from fastapi import FastAPI
+ from fastapi.responses import JSONResponse
+-from pydantic import BaseModel, EmailStr, Field
++from pydantic import BaseModel, EmailStr, Field, ValidationError
++
++from order_events import ORDER_CONFIRMED, OrderConfirmed
+ 
+ DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://religuard:religuard@postgres:5432/notifications")
+ 
++RABBITMQ_URL = os.environ.get("RABBITMQ_URL", "amqp://religuard:religuard@toxiproxy:18004/")
++BROKER_ERRORS = (aio_pika.AMQPException, OSError, TimeoutError)
++DB_ERRORS = (asyncpg.PostgresError, asyncpg.InterfaceError, OSError, TimeoutError)
++logger = logging.getLogger(__name__)
++
+ SCHEMA = """
+ CREATE TABLE IF NOT EXISTS notifications (
+     order_id   TEXT PRIMARY KEY,
+@@ -19,12 +29,52 @@ CREATE TABLE IF NOT EXISTS notifications (
+ """
+ 
+ 
++async def consume_confirmations(pool):
++    while True:
++        try:
++            async with await aio_pika.connect(RABBITMQ_URL, timeout=2) as connection:
++                async with connection.channel() as channel:
++                    await channel.set_qos(prefetch_count=1, timeout=2)
++                    queue = await channel.declare_queue(ORDER_CONFIRMED, durable=True, timeout=2)
++                    async with queue.iterator() as messages:
++                        async for message in messages:
++                            try:
++                                event = OrderConfirmed.model_validate_json(message.body)
++                            except ValidationError:
++                                logger.warning("Discarding malformed order confirmation")
++                                await message.reject(requeue=False)
++                                continue
++                            try:
++                                await store_notification(
++                                    pool, event.order_id, event.customer_email,
++                                    f"Your order {event.order_id} has been confirmed.",
++                                )
++                            except DB_ERRORS:
++                                await asyncio.sleep(1)
++                                await message.reject(requeue=True)
++                            else:
++                                await message.ack()
++        except BROKER_ERRORS:
++            pass
++        await asyncio.sleep(1)
++
++
++async def stop_consumer(app):
++    app.state.consumer.cancel()
++    await asyncio.gather(app.state.consumer, return_exceptions=True)
++
++
+ @asynccontextmanager
+ async def lifespan(app: FastAPI):
+     app.state.pool = await asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=10, command_timeout=5)
+     try:
+         await app.state.pool.execute(SCHEMA)
+-        yield
++        app.state.reset_lock = asyncio.Lock()
++        app.state.consumer = asyncio.create_task(consume_confirmations(app.state.pool))
++        try:
++            yield
++        finally:
++            await stop_consumer(app)
+     finally:
+         await app.state.pool.close()
+ 
+@@ -38,14 +88,18 @@ class NotificationRequest(BaseModel):
+     message: str = Field(min_length=1)
+ 
+ 
+-@app.post("/notifications")
+-async def notify(req: NotificationRequest):
++async def store_notification(pool, order_id: str, recipient: str, message: str):
+     # Keep the original confirmation and timestamp if delivery is retried.
+-    await app.state.pool.execute(
++    await pool.execute(
+         """INSERT INTO notifications (order_id, recipient, message) VALUES ($1, $2, $3)
+            ON CONFLICT (order_id) DO NOTHING""",
+-        req.order_id, req.recipient, req.message,
++        order_id, recipient, message,
+     )
++
++
++@app.post("/notifications")
++async def notify(req: NotificationRequest):
++    await store_notification(app.state.pool, req.order_id, req.recipient, req.message)
+     return {"status": "stored"}
+ 
+ 
+@@ -61,7 +115,19 @@ async def notifications(order_id: str | None = None):
+ 
+ @app.post("/admin/reset")
+ async def reset():
+-    await app.state.pool.execute("TRUNCATE notifications")
++    async with app.state.reset_lock:
++        await stop_consumer(app)
++        try:
++            async with asyncio.timeout(3):
++                async with await aio_pika.connect(RABBITMQ_URL) as connection:
++                    async with connection.channel() as channel:
++                        queue = await channel.declare_queue(ORDER_CONFIRMED, durable=True)
++                        await queue.purge()
++            await app.state.pool.execute("TRUNCATE notifications")
++        except BROKER_ERRORS:
++            return JSONResponse({"status": "reset_unavailable"}, status_code=503)
++        finally:
++            app.state.consumer = asyncio.create_task(consume_confirmations(app.state.pool))
+     return {"status": "reset"}
+ 
+ 
+@@ -69,6 +135,6 @@ async def reset():
+ async def health():
+     try:
+         await app.state.pool.fetchval("SELECT 1", timeout=1)
+-    except (TimeoutError, OSError, asyncpg.PostgresError, asyncpg.InterfaceError):
++    except DB_ERRORS:
+         return JSONResponse({"status": "database_unavailable"}, status_code=503)
+     return {"status": "ok"}
+diff --git a/services/order/app.py b/services/order/app.py
+index 1a2b42a..35d8940 100644
+--- a/services/order/app.py
++++ b/services/order/app.py
+@@ -19,6 +19,7 @@ from contextlib import asynccontextmanager
+ from decimal import Decimal
+ from itertools import count
+ 
++import aio_pika
+ import asyncpg
+ import httpx
+ from fastapi import FastAPI, Header
+@@ -27,10 +28,12 @@ from pydantic import BaseModel, EmailStr, Field
+ from redis.asyncio import Redis
+ from redis.exceptions import RedisError
+ 
++from order_events import ORDER_CONFIRMED, OrderConfirmed
++
+ DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://religuard:religuard@toxiproxy:15432/orders")
+ PAYMENT_URL = os.environ.get("PAYMENT_URL", "http://toxiproxy:18001")
+ INVENTORY_URL = os.environ.get("INVENTORY_URL", "http://toxiproxy:18002")
+-NOTIFICATION_URL = os.environ.get("NOTIFICATION_URL", "http://toxiproxy:18003")
++RABBITMQ_URL = os.environ.get("RABBITMQ_URL", "amqp://religuard:religuard@toxiproxy:18003/")
+ REDIS_URL = os.environ.get("REDIS_URL", "redis://redis:6379/0")
+ 
+ ATTEMPT_TIMEOUT = 1.0       # seconds per call to Payment or Inventory
+@@ -90,6 +93,7 @@ CREATE TABLE IF NOT EXISTS orders (
+     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+ );
+ ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_email TEXT;
++-- Keep the legacy marker so previously delivered notifications are not published again.
+ ALTER TABLE orders ADD COLUMN IF NOT EXISTS notified_at TIMESTAMPTZ;
+ ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_started BOOLEAN NOT NULL DEFAULT FALSE;
+ CREATE INDEX IF NOT EXISTS orders_pending_notification ON orders (created_at)
+@@ -349,8 +353,8 @@ async def reaper() -> None:
+ # ---------------------------------------------------------------- notifications
+ 
+ 
+-async def deliver_notifications() -> None:
+-    """Retry undelivered confirmations, including those left by a previous process."""
++async def publish_confirmations() -> None:
++    """Use confirmed orders as the outbox, including those left by a previous process."""
+     while True:
+         try:
+             async with app.state.notification_lock:
+@@ -358,22 +362,28 @@ async def deliver_notifications() -> None:
+                     "fetch",
+                     """SELECT id, customer_email FROM orders
+                        WHERE status = 'CONFIRMED' AND customer_email IS NOT NULL AND notified_at IS NULL
+-                       ORDER BY created_at""",
++                       ORDER BY created_at LIMIT 20""",
+                 )
+-                for row in rows:
+-                    order_id = row["id"]
++                if rows:
+                     async with asyncio.timeout(ATTEMPT_TIMEOUT):
+-                        response = await app.state.http.post(
+-                            f"{NOTIFICATION_URL}/notifications",
+-                            json={
+-                                "order_id": order_id,
+-                                "recipient": row["customer_email"],
+-                                "message": f"Your order {order_id} has been confirmed.",
+-                            },
+-                        )
+-                    response.raise_for_status()
+-                    await db("execute", "UPDATE orders SET notified_at = now() WHERE id = $1", order_id)
+-        except (CheckoutFailed, httpx.HTTPError, TimeoutError):
++                        async with await aio_pika.connect(RABBITMQ_URL) as connection:
++                            channel = await connection.channel(on_return_raises=True)
++                            await channel.declare_queue(ORDER_CONFIRMED, durable=True)
++                            for row in rows:
++                                event = OrderConfirmed(order_id=row["id"], customer_email=row["customer_email"])
++                                await channel.default_exchange.publish(
++                                    aio_pika.Message(
++                                        event.model_dump_json().encode(),
++                                        content_type="application/json",
++                                        type=ORDER_CONFIRMED,
++                                        message_id=event.order_id,
++                                        delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
++                                    ),
++                                    routing_key=ORDER_CONFIRMED,
++                                    mandatory=True,
++                                )
++                                await db("execute", "UPDATE orders SET notified_at = now() WHERE id = $1", event.order_id)
++        except (CheckoutFailed, aio_pika.AMQPException, OSError, TimeoutError):
+             pass
+         await asyncio.sleep(1)
+ 
+@@ -454,7 +464,7 @@ async def lifespan(app: FastAPI):
+             row["id"], row["amount"], started=True, error=row["error"], charge_id=row["charge_id"],
+         ))
+     reaper_task = asyncio.create_task(reaper())
+-    notification_task = asyncio.create_task(deliver_notifications())
++    notification_task = asyncio.create_task(publish_confirmations())
+     yield
+     reaper_task.cancel()
+     notification_task.cancel()
+diff --git a/services/order_events.py b/services/order_events.py
+new file mode 100644
+index 0000000..e118a37
+--- /dev/null
++++ b/services/order_events.py
+@@ -0,0 +1,9 @@
++"""RabbitMQ contract shared by Order and Notification."""
++from pydantic import BaseModel, EmailStr, Field
++
++ORDER_CONFIRMED = "order.confirmed"
++
++
++class OrderConfirmed(BaseModel):
++    order_id: str = Field(min_length=1)
++    customer_email: EmailStr
+diff --git a/services/requirements.txt b/services/requirements.txt
+index 174cac8..963f5c6 100644
+--- a/services/requirements.txt
++++ b/services/requirements.txt
+@@ -4,3 +4,4 @@ asyncpg==0.30.0
+ httpx==0.28.1
+ email-validator==2.2.0
+ redis==5.2.1
++aio-pika==9.5.5
+diff --git a/tests/services/test_order.py b/tests/services/test_order.py
+index 130e392..656cd06 100644
+--- a/tests/services/test_order.py
++++ b/tests/services/test_order.py
+@@ -53,8 +53,9 @@ def test_slow_payment_still_answers_within_3s_and_replays_charge(client):
+     assert len(client.get(f"{PAYMENT}/admin/charges", params=params).raise_for_status().json()) == 1
+ 
+ 
+-def test_confirmation_delivery_recovers_after_notification_outage(client):
+-    proxy = f"{TOXIPROXY}/proxies/notification"
++@pytest.mark.parametrize("proxy_name", ["rabbitmq_publish", "rabbitmq_consume"])
++def test_confirmation_delivery_recovers_after_queue_connection_outage(client, proxy_name):
++    proxy = f"{TOXIPROXY}/proxies/{proxy_name}"
+     client.post(proxy, json={"enabled": False}).raise_for_status()
+     response = client.post(
+         f"{ORDER}/checkout",
+@@ -64,6 +65,8 @@ def test_confirmation_delivery_recovers_after_notification_outage(client):
+     order_id = response.json()["order_id"]
+     url = f"{NOTIFICATION}/notifications"
+     params = {"order_id": order_id}
++    # Leave the connection down across at least one publisher poll.
++    time.sleep(1.2)
+     assert client.get(url, params=params).raise_for_status().json() == []
+ 
+     client.post(proxy, json={"enabled": True}).raise_for_status()

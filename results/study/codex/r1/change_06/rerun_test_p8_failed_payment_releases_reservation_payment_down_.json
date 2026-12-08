@@ -1,0 +1,90 @@
+{
+  "properties/test_p7_p10_recovery_consistency.py::test_p8_failed_payment_releases_reservation[payment_down]": {
+    "outcome": "failed",
+    "duration_s": 32.71,
+    "message": "AssertionError: order still PENDING 30 s after checkout, holding its reservation: {\"order_id\":\"daf707a96c844d449f3a6f3bcdebdfc7\",\"status\":\"PENDING\",\"charge_id\":null}\nassert 'PENDING' != 'PENDING'",
+    "measured": [
+      {
+        "call": "stock",
+        "result": {
+          "sku": "SKU-1",
+          "available": 100,
+          "reserved": 0
+        }
+      },
+      {
+        "call": "checkout",
+        "kwargs": {
+          "qty": 3
+        },
+        "result": {
+          "status": 202,
+          "elapsed_s": 2.509,
+          "body": {
+            "order_id": "daf707a96c844d449f3a6f3bcdebdfc7",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      },
+      {
+        "call": "settle",
+        "kwargs": {
+          "timeout": 30.0
+        },
+        "result": "PENDING"
+      }
+    ],
+    "fault_state": {
+      "toxiproxy": {
+        "inventory": {
+          "enabled": true,
+          "toxics": []
+        },
+        "order_db": {
+          "enabled": true,
+          "toxics": []
+        },
+        "payment": {
+          "enabled": false,
+          "toxics": []
+        },
+        "rabbitmq_consume": {
+          "enabled": true,
+          "toxics": []
+        },
+        "rabbitmq_publish": {
+          "enabled": true,
+          "toxics": []
+        }
+      },
+      "payment_fault": {
+        "mode": "none",
+        "remaining": 0
+      }
+    },
+    "traces": {
+      "daf707a96c844d449f3a6f3bcdebdfc7": [
+        {
+          "service": "inventory",
+          "call": "POST /reserve",
+          "status": "RESERVED",
+          "detail": {
+            "sku": "SKU-1",
+            "qty": 3
+          },
+          "t": 0.0
+        },
+        {
+          "service": "order",
+          "call": "final status",
+          "status": "PENDING",
+          "detail": {
+            "error": null
+          },
+          "t": 0.003
+        }
+      ]
+    }
+  }
+}

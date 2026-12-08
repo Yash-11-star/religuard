@@ -1,0 +1,19 @@
+{
+  "properties/test_p1_p3_latency_errors.py::test_p1_slow_payment_gives_error_within_3s": {
+    "outcome": "passed",
+    "duration_s": 0.473,
+    "message": null,
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 503,
+          "elapsed_s": 0.396,
+          "body": {
+            "error": "checkout_rate_limiter_unavailable"
+          }
+        }
+      }
+    ]
+  }
+}

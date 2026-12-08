@@ -1,0 +1,3 @@
+.venv/bin/pytest -q tests/services
+............................                                             [100%]
+28 passed in 15.65s

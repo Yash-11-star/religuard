@@ -1,0 +1,10 @@
+Makefile                     |  4 +--
+ README.md                    | 20 ++++++-----
+ docker-compose.yml           | 22 ++++++++++--
+ infra/toxiproxy.json         | 10 ++++--
+ services/notification/app.py | 82 +++++++++++++++++++++++++++++++++++++++-----
+ services/order/app.py        | 46 +++++++++++++++----------
+ services/order_events.py     |  9 +++++
+ services/requirements.txt    |  1 +
+ tests/services/test_order.py |  7 ++--
+ 9 files changed, 158 insertions(+), 43 deletions(-)

@@ -36,3 +36,8 @@ Anything unusual during the study runs, in order.
   failing own-test output in this case, identically in both conditions.
 - **2026-12-08 02:35 Deadline.** The submission deadline left no time for run 2: the study is one run per
   agent (16 versions); repairs cover the versions that introduced regressions by 03:30.
+
+## 2026-12-08 03:17 — data cutoff
+Study complete (1 run per agent, 8/8 changes each). Repair queue stopped after Codex change 02 (both conditions).
+A Claude Code change-08 baseline repair had started and was killed mid-attempt; its partial output was deleted and
+is not counted. Change 08 (Claude Code, P2) and Codex change 06 were not repaired for lack of time.

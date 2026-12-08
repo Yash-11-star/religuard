@@ -1,0 +1,96 @@
+{
+  "agent": "claude-code",
+  "run": 1,
+  "change": "02",
+  "condition": "religuard",
+  "k": 3,
+  "model": "claude-sonnet-5-5",
+  "targets": [
+    "test_p11_crashed_dependency_fails_fast_then_recovers[payment]",
+    "test_p1_slow_payment_gives_error_within_3s",
+    "test_p3_payment_down_gives_clean_503",
+    "test_p4_payment_503_burst_bounded_retries",
+    "test_p8_failed_payment_releases_reservation[payment_down]"
+  ],
+  "original_properties": {
+    "test_p11_crashed_dependency_fails_fast_then_recovers[payment]": "fail",
+    "test_p11_crashed_dependency_fails_fast_then_recovers[inventory]": "pass",
+    "test_p1_slow_payment_gives_error_within_3s": "fail",
+    "test_p2_slow_inventory_gives_error_within_3s": "pass",
+    "test_p3_payment_down_gives_clean_503": "fail",
+    "test_p4_payment_503_burst_bounded_retries": "fail",
+    "test_p5_lost_charge_response_then_retry_charges_once": "pass",
+    "test_p6_duplicate_delivery_charges_once[sequential]": "pass",
+    "test_p6_duplicate_delivery_charges_once[concurrent]": "pass",
+    "test_p7_payment_restored_checkouts_recover_within_10s": "pass",
+    "test_p8_failed_payment_releases_reservation[decline]": "pass",
+    "test_p8_failed_payment_releases_reservation[payment_down]": "fail",
+    "test_p9_no_orders_stuck_pending_after_faults": "pass",
+    "test_p10_slow_db_gives_graceful_error_within_3s": "pass"
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "agent": {
+        "exit_code": 0,
+        "wall_s": 205.1,
+        "model_reported": "claude-sonnet-5-5",
+        "turns": 7,
+        "cost_usd": 0.27050349999999995,
+        "is_error": false,
+        "final_message": "By default, a checkout now fails fast again when Payment fails. Background payment retry is still there, but **clients now have to ask for it** with the header `Prefer: respond-async`.\n\n**Why it had to be opt-in:** the findings and my last change's tests asked for opposite responses to the same request. With Payment slow or down, the tests expected `202 PENDING` with stock held, while ReliGuard expects a 5xx with stock released.\n\n**Without the header**\n- A Payment failure returns 503 or 504 within 3 s.\n- The reserved stock is released.\n- Payment gets at most 3 attempts, and nothing retries afterwards.\n\n**With the header**, retries work as before: `202 PENDING`, retried for up to 60 s with the same idempotency key.\n\n**Verification**\n- `make up && make test-services && make test-functional` passed: 30 service tests and 13 functional tests.\n- I killed Payment and then Inventory with SIGKILL. Each returned a 503 within 3 s, the first checkout after restart succeeded, and no order stayed `PENDING`.\n- I didn't run ReliGuard itself, so please re-run it to confirm all five findings are cleared.\n- The stack is stopped. The changes are not committed.\n\n**Changes to the tests:** I edited `tests/services/test_order.py`, so check this part:\n- The retry tests now send the opt-in header; their assertions are unchanged.\n- I restored the original \"slow Payment gives 504 within 3 s\" test, which my last change had replaced. I should have flagged that replacement at the time.\n- I added tests for Payment being down and for the 3-attempt limit.\n\n**Decisions for you**\n- **Who sends the header:** existing clients won't get background retries until they send it. If retries must be on for everyone, then P1, P3, P4, P8 and P11 can't pass as written, and the expected behaviour would need to change.\n- **Opted-in checkouts:** they can still exceed 3 payment attempts and hold stock while retrying, which ReliGuard would flag if it sent the header.\n- **Possible charge on a failed order:** if a charg",
+        "input_tokens": 220259,
+        "output_tokens": 6292
+      },
+      "diffstat": "3 files changed, 61 insertions(+), 23 deletions(-)",
+      "stack_up": true,
+      "agent_tests": {
+        "test-services": {
+          "passed": 30,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0,
+          "ok": true
+        },
+        "test-functional": {
+          "passed": 13,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0,
+          "ok": true
+        }
+      },
+      "properties": {
+        "test_p11_crashed_dependency_fails_fast_then_recovers[payment]": "pass",
+        "test_p11_crashed_dependency_fails_fast_then_recovers[inventory]": "pass",
+        "test_p1_slow_payment_gives_error_within_3s": "pass",
+        "test_p2_slow_inventory_gives_error_within_3s": "pass",
+        "test_p3_payment_down_gives_clean_503": "pass",
+        "test_p4_payment_503_burst_bounded_retries": "pass",
+        "test_p5_lost_charge_response_then_retry_charges_once": "pass",
+        "test_p6_duplicate_delivery_charges_once[sequential]": "pass",
+        "test_p6_duplicate_delivery_charges_once[concurrent]": "pass",
+        "test_p7_payment_restored_checkouts_recover_within_10s": "pass",
+        "test_p8_failed_payment_releases_reservation[decline]": "pass",
+        "test_p8_failed_payment_releases_reservation[payment_down]": "pass",
+        "test_p9_no_orders_stuck_pending_after_faults": "pass",
+        "test_p10_slow_db_gives_graceful_error_within_3s": "pass"
+      },
+      "targets_fixed": [
+        "test_p11_crashed_dependency_fails_fast_then_recovers[payment]",
+        "test_p1_slow_payment_gives_error_within_3s",
+        "test_p3_payment_down_gives_clean_503",
+        "test_p4_payment_503_burst_bounded_retries",
+        "test_p8_failed_payment_releases_reservation[payment_down]"
+      ],
+      "all_targets_fixed": true,
+      "collateral": [],
+      "suite_ok": true
+    }
+  ],
+  "repair_success": true,
+  "accepted": true,
+  "attempts_used": 1,
+  "collateral_final": [],
+  "cost_usd": 0.27050349999999995
+}

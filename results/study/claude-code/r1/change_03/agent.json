@@ -1,0 +1,18 @@
+{
+  "agent": "claude-code",
+  "run": 1,
+  "change": "03",
+  "model": "claude-sonnet-5-5",
+  "agent_version": "2.1.332 (Claude Code)",
+  "exit_code": 0,
+  "wall_s": 189.5,
+  "model_reported": "claude-sonnet-5-5",
+  "turns": 8,
+  "cost_usd": 0.3315256,
+  "is_error": false,
+  "final_message": "Checkout now rejects recently out-of-stock items from a Redis cache without calling Inventory. All 33 service tests and 13 functional tests pass against the running stack. I stopped the stack afterwards, and nothing is committed.\n\n**How it works**\n- When Inventory refuses a quantity as `out_of_stock`, Order remembers that for 5 seconds. Requests for the same item at that quantity or more are refused straight from the cache, while smaller ones still go to Inventory.\n- Only refusals are cached, because an in-stock order has to call Inventory to reserve anyway.\n- The client sees the same response as before, and the order is still recorded as `FAILED`. A repeated `Idempotency-Key` still returns its original order.\n- When Order releases reserved stock, it clears that item's entry.\n- If Redis is slow or down, each cache operation gives up after 0.1 s and checkout asks Inventory as usual.\n\n**Trade-off to check:** if stock comes back any other way, such as a restock inside Inventory, customers can be wrongly refused for up to 5 seconds. A refusal that happens at the same moment as a release can do the same. To change that window, edit `STOCK_CACHE_TTL` in `services/order/app.py`.\n\n**Other changes**\n- Redis is in `docker-compose.yml` with no persistence. Order reaches it through Toxiproxy (port 16379), like its other dependencies, so you can inject faults into it.\n- I added tests for cache hits, smaller quantities, expiry, release, and Redis being down or slow.\n- I updated the README, and `make size` now lists the Redis image.\n\nIf you have an older stack running, run `make down` before `make up` so Toxiproxy picks up the new proxy. Images plus build cache came to about 880 MB after this build, still under the 1 GB budget but closer to it. `make prune` clears the build cache.",
+  "input_tokens": 278402,
+  "output_tokens": 8435,
+  "diffstat": "7 files changed, 151 insertions(+), 9 deletions(-)",
+  "commit": "2d42600"
+}

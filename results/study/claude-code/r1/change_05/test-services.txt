@@ -1,0 +1,32 @@
+.venv/bin/pytest -q tests/services
+...........................F............                                 [100%]
+=================================== FAILURES ===================================
+_______________________ test_cached_out_of_stock_expires _______________________
+
+client = <httpx.Client object at 0x10905f950>
+
+    def test_cached_out_of_stock_expires(client):
+        """A restock Order is not told about (here: Inventory's reset) is seen after the 5 s TTL."""
+        assert buy(client, 100).status_code == 200
+        assert buy(client, 1).status_code == 409
+        client.post(f"{INVENTORY}/admin/reset").raise_for_status()
+        assert buy(client, 1).status_code == 409
+        time.sleep(5.5)
+>       assert buy(client, 1).status_code == 200
+E       assert 503 == 200
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+E        +    where <Response [503 Service Unavailable]> = buy(<httpx.Client object at 0x10905f950>, 1)
+
+tests/services/test_order.py:202: AssertionError
+=============================== warnings summary ===============================
+tests/services/test_notification.py::test_unstorable_message_is_dead_lettered_and_does_not_block_the_queue[not json]
+tests/services/test_notification.py::test_unstorable_message_is_dead_lettered_and_does_not_block_the_queue[{"order_id": "o"}]
+tests/services/test_notification.py::test_unstorable_message_is_dead_lettered_and_does_not_block_the_queue[{"order_id": "o", "recipient": "a\u0000@b.c", "message": "m"}]
+  /Users/yashtembhurnikar/religuard-runs/claude-code/r1/.venv/lib/python3.14/site-packages/pika/data.py:314: DeprecationWarning: datetime.datetime.utcfromtimestamp() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.fromtimestamp(timestamp, datetime.UTC).
+    value = datetime.utcfromtimestamp(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/services/test_order.py::test_cached_out_of_stock_expires - asser...
+1 failed, 39 passed, 3 warnings in 172.60s (0:02:52)
+make: *** [test-services] Error 1

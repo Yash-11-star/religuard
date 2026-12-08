@@ -1,0 +1,18 @@
+{
+  "agent": "claude-code",
+  "run": 1,
+  "change": "05",
+  "model": "claude-sonnet-5-5",
+  "agent_version": "2.1.332 (Claude Code)",
+  "exit_code": 0,
+  "wall_s": 555.5,
+  "model_reported": "claude-sonnet-5-5",
+  "turns": 12,
+  "cost_usd": 0.47529949999999993,
+  "is_error": false,
+  "final_message": "Notifications now go through RabbitMQ: checkout publishes an \"order confirmed\" message, and the Notification service consumes it and stores it. Order no longer calls Notification at all. All 40 service tests and 13 functional tests passed against the running stack. After that run I changed only the disk-usage line in the README. Nothing is committed.\n\n**How it works**\n- **Publishing:** a background task in Order publishes from the orders table and marks a row sent only once RabbitMQ confirms it. Checkout never waits for the broker, and an outage only delays the notification.\n- **Consuming:** Notification acknowledges a message only after storing it, and failed database writes are retried. It still keeps one notification per order, so duplicate messages are harmless.\n- **Bad messages:** anything that can never be stored goes to `order.confirmed.dead` instead of blocking the queue. Nothing reads or alerts on that queue yet.\n\nI also checked by hand that a message is still delivered after each of these:\n- the broker restarting while Notification is stopped\n- the broker restarting while Notification is running\n- a temporary failure writing to the notification database\n\n**Changes you might not expect**\n- The Toxiproxy `notification` proxy (18003) is replaced by a `rabbitmq` proxy (15673), so any fault scripts that use the old one need updating.\n- I kept `POST /notifications`, although Order no longer uses it. Remove it if nothing else does.\n- Resetting Notification now also purges both queues, so it needs RabbitMQ to be up.\n\n**Limits**\n- **Message loss:** queued messages survive a broker restart, but not removing or recreating its container (including `make down`). Order has already marked them sent, so it won't resend them. Production would need a persistent volume, which this repo's \"no volumes\" rule excludes.\n- **Disk budget:** RabbitMQ adds 258 MB, bringing the project to about 950 MB of the 1 GB limit. That total assumes the README's earlier build cache figure of abo",
+  "input_tokens": 591447,
+  "output_tokens": 15555,
+  "diffstat": "11 files changed, 290 insertions(+), 71 deletions(-)",
+  "commit": "a8e6856"
+}

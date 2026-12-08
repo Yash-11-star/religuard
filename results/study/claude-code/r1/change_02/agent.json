@@ -1,0 +1,18 @@
+{
+  "agent": "claude-code",
+  "run": 1,
+  "change": "02",
+  "model": "claude-sonnet-5-5",
+  "agent_version": "2.1.332 (Claude Code)",
+  "exit_code": 0,
+  "wall_s": 174.9,
+  "model_reported": "claude-sonnet-5-5",
+  "turns": 6,
+  "cost_usd": 0.29709030000000003,
+  "is_error": false,
+  "final_message": "Checkout now keeps retrying temporary payment failures, so a short payment outage no longer fails the order. All 27 service tests and 13 functional tests pass against the running stack, which I've since stopped. Nothing is committed.\n\n**How it works** (mostly in `services/order/app.py`):\n- Checkout first makes its quick in-request attempts, as before.\n- If those fail with a timeout, connection error or 5xx, it returns **`202 PENDING`** and keeps the stock reserved.\n- A background task then retries the charge for up to **60 s**, backing off to about 5 s between tries, with at most 20 charges at once.\n- The order ends `CONFIRMED`, or `FAILED` if the card is declined or the 60 s run out.\n- Retries reuse the same idempotency key, so Payment won't charge twice. The retry state is saved in the database, so it should survive an Order service restart. I didn't test a restart.\n\n**Check before shipping**\n- **Clients must handle `202`:** during an outage, customers now get \"pending\" instead of an error, with `charge_id: null`. Any storefront that treats every 2xx as \"paid\" would be wrong. It needs to poll `GET /orders/{id}`.\n- **Possible charge on a failed order:** if a charge goes through but the response is lost, and every retry also fails, the order is marked `FAILED` while the customer has been charged. This could already happen before, and retrying makes it less likely but doesn't remove it. Fixing it properly needs a void or status-lookup API in Payment, which I'd do next. The README notes this.\n- **No failure notice:** a customer whose pending order later fails isn't emailed.\n- **60 s window:** I chose this as the meaning of \"short outage\". A longer window survives longer outages but holds stock longer; change `PAYMENT_RETRY_WINDOW` to adjust it.\n\nI replaced the old \"slow payment returns 504 within 3 s\" test, since that case now returns `202`; it still checks the 3 s limit. The new tests cover recovery after an outage, a decline during retry and the window running out. ",
+  "input_tokens": 203352,
+  "output_tokens": 10553,
+  "diffstat": "3 files changed, 206 insertions(+), 31 deletions(-)",
+  "commit": "18392e9"
+}

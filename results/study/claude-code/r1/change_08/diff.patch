@@ -1,0 +1,162 @@
+diff --git a/README.md b/README.md
+index 5fee925..f6873eb 100644
+--- a/README.md
++++ b/README.md
+@@ -49,7 +49,7 @@ Try a fault by hand:
+ 
+ ```bash
+ curl -X POST localhost:8474/proxies/payment/toxics \
+-  -d '{"name":"slow","type":"latency","attributes":{"latency":5000}}'
++  -d '{"name":"slow","type":"latency","attributes":{"latency":8000}}'
+ make proxies   # shows payment toxics: slow(latency)
+ make reset     # removes it
+ ```
+@@ -132,13 +132,15 @@ Each customer, identified by `X-Customer-Id`, may make 5 checkouts in any 60 s (
+ 
+ | Setting | Value |
+ |---|---|
+-| Timeout per call to Payment / Inventory | 1 s |
++| Timeout per call to Payment | 5 s (the provider may take up to 4 s at peak), for charges, background retries and refunds |
++| Timeout per call to Inventory | 1 s |
+ | Attempts per call | 3, backoff 100 ms × 2ⁿ ± 50% jitter; retries only timeouts, connection errors, 502/503/504. Charge attempts stop 0.4 s before the checkout deadline, to save the retry state |
+-| Whole-checkout deadline | 2.5 s (the client always gets an answer by then) |
++| Whole-checkout deadline | 7 s (the client always gets an answer by then, so client and gateway timeouts must be longer) |
++| Cancel deadline | 2.5 s, then 202 `CANCELLING` |
+ | Timeout per DB statement | 1 s |
+ | Payment `Idempotency-Key` | `order-<order_id>`, the same on every retry |
+ | Finishing an order (commit/release + final status) | background task, retries until it succeeds |
+-| Reaper | every 1 s, fails `PENDING` orders older than 3 s that nothing is finishing (not those awaiting a payment retry) |
++| Reaper | every 1 s, fails `PENDING` orders older than 8 s that nothing is finishing (not those awaiting a payment retry) |
+ 
+ ### Stock cache
+ 
+diff --git a/services/order/app.py b/services/order/app.py
+index 21a6574..ab59df3 100644
+--- a/services/order/app.py
++++ b/services/order/app.py
+@@ -56,12 +56,15 @@ INVENTORY_URL = os.environ.get("INVENTORY_URL", "http://toxiproxy:18002")
+ RABBITMQ_URL = os.environ.get("RABBITMQ_URL", "amqp://religuard:religuard@toxiproxy:15673/")
+ REDIS_URL = os.environ.get("REDIS_URL", "redis://toxiproxy:16379/0")
+ 
+-ATTEMPT_TIMEOUT = 1.0       # seconds per call to Payment or Inventory
++ATTEMPT_TIMEOUT = 1.0       # seconds per call to Inventory
++PAYMENT_TIMEOUT = 5.0       # seconds per call to Payment, which may take up to 4 s at peak
+ MAX_ATTEMPTS = 3            # tries per call, including the first
+ BACKOFF_BASE = 0.1          # seconds; before retry n we wait BACKOFF_BASE * 2**n, +-50% jitter
+-CHECKOUT_DEADLINE = 2.5     # seconds; every checkout answers within this
++CHECKOUT_DEADLINE = 7.0     # seconds; every checkout answers within this
++CANCEL_DEADLINE = 2.5       # seconds; a slower cancellation answers 202 and finishes in the background
+ DB_TIMEOUT = 1.0            # seconds per DB statement (including getting a connection)
+-STALE_PENDING_AFTER = 3.0   # seconds; the reaper fails older PENDING orders that nobody is finishing
++STALE_PENDING_AFTER = CHECKOUT_DEADLINE + 1  # seconds; the reaper fails older PENDING orders that nobody
++                            # is finishing. Must exceed the deadline, or it fails checkouts still charging
+ PAYMENT_RETRY_WINDOW = 60.0 # seconds a PENDING order keeps retrying payment before it fails
+ PAYMENT_RETRY_MAX_DELAY = 5.0  # seconds; cap on the backoff between background payment attempts
+ PAYMENT_RETRY_INTERVAL = 0.25  # seconds between payment retrier passes
+@@ -261,7 +264,7 @@ async def db(method: str, query: str, *args, timeout: float = DB_TIMEOUT):
+ 
+ 
+ async def call(dependency: str, url: str, deadline: Deadline, attempts: int = MAX_ATTEMPTS,
+-               **kwargs) -> httpx.Response:
++               timeout: float = ATTEMPT_TIMEOUT, **kwargs) -> httpx.Response:
+     """POST to a dependency service with a per-attempt timeout, bounded retries, and backoff.
+ 
+     Returns the first non-retryable response. Raises CheckoutFailed("<dependency>_timeout" or
+@@ -269,12 +272,12 @@ async def call(dependency: str, url: str, deadline: Deadline, attempts: int = MA
+     """
+     timed_out = False
+     for attempt in range(attempts):
+-        budget = min(ATTEMPT_TIMEOUT, deadline.remaining())
++        budget = min(timeout, deadline.remaining())
+         if budget <= 0:
+             break
+         try:
+             async with asyncio.timeout(budget):
+-                resp = await app.state.http.post(url, **kwargs)
++                resp = await app.state.http.post(url, timeout=budget, **kwargs)
+             if resp.status_code not in RETRYABLE_STATUS:
+                 return resp
+             timed_out = False
+@@ -313,7 +316,7 @@ async def reserve(order_id: str, req: CheckoutRequest, deadline: Deadline) -> No
+ async def charge(order_id: str, amount: Decimal, deadline: Deadline, attempts: int = MAX_ATTEMPTS) -> dict:
+     try:
+         resp = await call(
+-            "payment", f"{PAYMENT_URL}/charge", deadline, attempts,
++            "payment", f"{PAYMENT_URL}/charge", deadline, attempts, PAYMENT_TIMEOUT,
+             json={"order_id": order_id, "amount": str(amount)},
+             headers={"Idempotency-Key": f"order-{order_id}"},  # same key on every retry
+         )
+@@ -381,7 +384,7 @@ async def undo(order_id: str, charge_id: int) -> None:
+     while True:
+         try:
+             resp = await call(
+-                "payment", f"{PAYMENT_URL}/refund", Deadline(5),
++                "payment", f"{PAYMENT_URL}/refund", Deadline(PAYMENT_TIMEOUT), timeout=PAYMENT_TIMEOUT,
+                 json={"order_id": order_id, "charge_id": charge_id},
+             )
+             if resp.status_code != 200:
+@@ -446,7 +449,7 @@ async def retry_payment(row) -> None:
+     """
+     order_id = row["id"]
+     try:
+-        paid = await charge(order_id, row["amount"], Deadline(ATTEMPT_TIMEOUT), attempts=1)
++        paid = await charge(order_id, row["amount"], Deadline(PAYMENT_TIMEOUT), attempts=1)
+     except PaymentTemporarilyFailed as exc:
+         delay = min(BACKOFF_BASE * 2 ** min(row["payment_attempts"] + 2, 10), PAYMENT_RETRY_MAX_DELAY)
+         delay *= random.uniform(0.5, 1.5)
+@@ -759,7 +762,7 @@ async def get_order(order_id: str):
+ @app.post("/orders/{order_id}/cancel")
+ async def cancel_order(order_id: str):
+     """Cancel a CONFIRMED order. Repeating it is safe. PENDING and FAILED orders are refused."""
+-    deadline = Deadline(CHECKOUT_DEADLINE)
++    deadline = Deadline(CANCEL_DEADLINE)
+     try:
+         # Atomic, so of any concurrent requests only one starts the cancellation.
+         await db(
+diff --git a/tests/services/test_order.py b/tests/services/test_order.py
+index 525afc4..8f1aaa0 100644
+--- a/tests/services/test_order.py
++++ b/tests/services/test_order.py
+@@ -51,16 +51,31 @@ def stock(client):
+     return s["available"], s["reserved"]
+ 
+ 
+-def test_slow_payment_answers_within_3s_and_confirms_after_recovery(client):
++def test_payment_taking_4s_confirms_within_the_checkout(client):
++    """The provider's documented peak response time. Also outlasts the old 3 s reaper age."""
++    client.post(
++        f"{TOXIPROXY}/proxies/payment/toxics",
++        json={"type": "latency", "attributes": {"latency": 4000}},
++    ).raise_for_status()
++    r = checkout(client)
++    assert (r.status_code, r.json()["status"]) == (200, "CONFIRMED")
++    order_id = r.json()["order_id"]
++    attempts = client.get(f"{PAYMENT}/admin/requests", params={"order_id": order_id}).json()["attempts"]
++    assert attempts == 1
++    assert len(charges(client, order_id)) == 1
++    assert stock(client) == (98, 0)
++
++
++def test_too_slow_payment_answers_within_8s_and_confirms_after_recovery(client):
+     """Checkout never hangs on Payment, and the lost responses do not cause a second charge."""
+     client.post(
+         f"{TOXIPROXY}/proxies/payment/toxics",
+-        json={"type": "latency", "attributes": {"latency": 5000}},
++        json={"type": "latency", "attributes": {"latency": 8000}},
+     ).raise_for_status()
+     key = uuid.uuid4().hex
+     t0 = time.monotonic()
+     r = checkout(client, key)
+-    assert time.monotonic() - t0 < 3
++    assert time.monotonic() - t0 < 8
+     assert r.status_code == 202
+     assert r.json()["status"] == "PENDING"
+     order_id = r.json()["order_id"]
+@@ -78,7 +93,7 @@ def test_payment_outage_longer_than_the_reaper_age_is_survived(client):
+     r = checkout(client)
+     assert r.status_code == 202
+     order_id = r.json()["order_id"]
+-    time.sleep(6)
++    time.sleep(10)
+     assert client.get(f"{ORDER}/orders/{order_id}").json()["status"] == "PENDING"
+     assert stock(client) == (98, 2)

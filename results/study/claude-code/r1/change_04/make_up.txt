@@ -1,0 +1,197 @@
+docker compose up -d --build --wait
+#1 [internal] load local bake definitions
+#1 reading from stdin 589B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 370B 0.0s done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/python:3.12-alpine
+#3 DONE 1.0s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 101B done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 441B done
+#5 DONE 0.0s
+
+#6 [1/5] FROM docker.io/library/python:3.12-alpine@sha256:8ea337a99444fc4d089a571dd73050334cc573ce2f5cc21ab8bf1d77ca4fbdcf
+#6 resolve docker.io/library/python:3.12-alpine@sha256:8ea337a99444fc4d089a571dd73050334cc573ce2f5cc21ab8bf1d77ca4fbdcf 0.0s done
+#6 sha256:19f8fc9d2764a75cd4040469004753fe2473d105f6ab81de186ca562d19460e1 0B / 13.94MB 0.2s
+#6 sha256:9da433b04da59ef99c04cb4adb18de4b272fa6f5116efa4eb779876d95e50f39 0B / 4.21MB 0.2s
+#6 sha256:993b67c4da721ef2f1ecfee607920480775fd325495d900c8b24ea4303824435 249B / 249B 0.3s done
+#6 sha256:a2a30cbd627687f9425e10dc3cf20e333647865b99e4afef35503265552c64ae 0B / 415.58kB 0.2s
+#6 sha256:19f8fc9d2764a75cd4040469004753fe2473d105f6ab81de186ca562d19460e1 5.24MB / 13.94MB 0.3s
+#6 sha256:a2a30cbd627687f9425e10dc3cf20e333647865b99e4afef35503265552c64ae 415.58kB / 415.58kB 0.4s done
+#6 sha256:19f8fc9d2764a75cd4040469004753fe2473d105f6ab81de186ca562d19460e1 13.94MB / 13.94MB 0.4s done
+#6 sha256:9da433b04da59ef99c04cb4adb18de4b272fa6f5116efa4eb779876d95e50f39 1.05MB / 4.21MB 0.5s
+#6 sha256:9da433b04da59ef99c04cb4adb18de4b272fa6f5116efa4eb779876d95e50f39 2.10MB / 4.21MB 0.6s
+#6 sha256:9da433b04da59ef99c04cb4adb18de4b272fa6f5116efa4eb779876d95e50f39 4.21MB / 4.21MB 0.7s done
+#6 extracting sha256:9da433b04da59ef99c04cb4adb18de4b272fa6f5116efa4eb779876d95e50f39
+#6 extracting sha256:9da433b04da59ef99c04cb4adb18de4b272fa6f5116efa4eb779876d95e50f39 0.3s done
+#6 DONE 1.1s
+
+#6 [1/5] FROM docker.io/library/python:3.12-alpine@sha256:8ea337a99444fc4d089a571dd73050334cc573ce2f5cc21ab8bf1d77ca4fbdcf
+#6 extracting sha256:a2a30cbd627687f9425e10dc3cf20e333647865b99e4afef35503265552c64ae
+#6 extracting sha256:a2a30cbd627687f9425e10dc3cf20e333647865b99e4afef35503265552c64ae 0.4s done
+#6 DONE 1.5s
+
+#6 [1/5] FROM docker.io/library/python:3.12-alpine@sha256:8ea337a99444fc4d089a571dd73050334cc573ce2f5cc21ab8bf1d77ca4fbdcf
+#6 extracting sha256:19f8fc9d2764a75cd4040469004753fe2473d105f6ab81de186ca562d19460e1
+#6 extracting sha256:19f8fc9d2764a75cd4040469004753fe2473d105f6ab81de186ca562d19460e1 1.2s done
+#6 DONE 2.7s
+
+#6 [1/5] FROM docker.io/library/python:3.12-alpine@sha256:8ea337a99444fc4d089a571dd73050334cc573ce2f5cc21ab8bf1d77ca4fbdcf
+#6 extracting sha256:993b67c4da721ef2f1ecfee607920480775fd325495d900c8b24ea4303824435 0.0s done
+#6 DONE 2.7s
+
+#7 [2/5] WORKDIR /app
+#7 DONE 0.2s
+
+#8 [3/5] COPY requirements.txt .
+#8 DONE 0.0s
+
+#9 [4/5] RUN pip install -r requirements.txt
+#9 1.865 Collecting fastapi==0.115.6 (from -r requirements.txt (line 1))
+#9 2.045   Downloading fastapi-0.115.6-py3-none-any.whl.metadata (27 kB)
+#9 2.089 Collecting uvicorn==0.34.0 (from -r requirements.txt (line 2))
+#9 2.104   Downloading uvicorn-0.34.0-py3-none-any.whl.metadata (6.5 kB)
+#9 2.150 Collecting asyncpg==0.30.0 (from -r requirements.txt (line 3))
+#9 2.166   Downloading asyncpg-0.30.0-cp312-cp312-musllinux_1_2_aarch64.whl.metadata (5.0 kB)
+#9 2.192 Collecting httpx==0.28.1 (from -r requirements.txt (line 4))
+#9 2.210   Downloading httpx-0.28.1-py3-none-any.whl.metadata (7.1 kB)
+#9 2.245 Collecting redis==5.2.1 (from -r requirements.txt (line 5))
+#9 2.261   Downloading redis-5.2.1-py3-none-any.whl.metadata (9.1 kB)
+#9 2.299 Collecting starlette<0.42.0,>=0.40.0 (from fastapi==0.115.6->-r requirements.txt (line 1))
+#9 2.315   Downloading starlette-0.41.3-py3-none-any.whl.metadata (6.0 kB)
+#9 2.450 Collecting pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4 (from fastapi==0.115.6->-r requirements.txt (line 1))
+#9 2.503   Downloading pydantic-2.14.4-py3-none-any.whl.metadata (143 kB)
+#9 2.555 Collecting typing-extensions>=4.8.0 (from fastapi==0.115.6->-r requirements.txt (line 1))
+#9 2.570   Downloading typing_extensions-4.16.0-py3-none-any.whl.metadata (3.3 kB)
+#9 2.600 Collecting click>=7.0 (from uvicorn==0.34.0->-r requirements.txt (line 2))
+#9 2.613   Downloading click-8.5.1-py3-none-any.whl.metadata (2.6 kB)
+#9 2.633 Collecting h11>=0.8 (from uvicorn==0.34.0->-r requirements.txt (line 2))
+#9 2.645   Downloading h11-0.16.0-py3-none-any.whl.metadata (8.3 kB)
+#9 2.673 Collecting anyio (from httpx==0.28.1->-r requirements.txt (line 4))
+#9 2.690   Downloading anyio-4.16.0-py3-none-any.whl.metadata (4.7 kB)
+#9 2.717 Collecting certifi (from httpx==0.28.1->-r requirements.txt (line 4))
+#9 2.729   Downloading certifi-2026.11.20-py3-none-any.whl.metadata (2.5 kB)
+#9 2.757 Collecting httpcore==1.* (from httpx==0.28.1->-r requirements.txt (line 4))
+#9 2.773   Downloading httpcore-1.0.9-py3-none-any.whl.metadata (21 kB)
+#9 2.799 Collecting idna (from httpx==0.28.1->-r requirements.txt (line 4))
+#9 2.815   Downloading idna-3.21-py3-none-any.whl.metadata (7.2 kB)
+#9 2.846 Collecting annotated-types>=0.6.0 (from pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4->fastapi==0.115.6->-r requirements.txt (line 1))
+#9 2.862   Downloading annotated_types-0.8.0-py3-none-any.whl.metadata (15 kB)
+#9 3.445 Collecting pydantic-core==2.50.5 (from pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4->fastapi==0.115.6->-r requirements.txt (line 1))
+#9 3.545   Downloading pydantic_core-2.50.5-cp312-cp312-musllinux_1_1_aarch64.whl.metadata (6.6 kB)
+#9 3.573 Collecting typing-inspection>=0.4.4 (from pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4->fastapi==0.115.6->-r requirements.txt (line 1))
+#9 3.591   Downloading typing_inspection-0.4.5-py3-none-any.whl.metadata (2.6 kB)
+#9 3.631 Downloading fastapi-0.115.6-py3-none-any.whl (94 kB)
+#9 3.651 Downloading uvicorn-0.34.0-py3-none-any.whl (62 kB)
+#9 3.667 Downloading asyncpg-0.30.0-cp312-cp312-musllinux_1_2_aarch64.whl (3.5 MB)
+#9 3.737    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 3.5/3.5 MB 60.9 MB/s eta 0:00:00
+#9 3.749 Downloading httpx-0.28.1-py3-none-any.whl (73 kB)
+#9 3.764 Downloading redis-5.2.1-py3-none-any.whl (261 kB)
+#9 3.778 Downloading httpcore-1.0.9-py3-none-any.whl (78 kB)
+#9 3.791 Downloading click-8.5.1-py3-none-any.whl (126 kB)
+#9 3.810 Downloading h11-0.16.0-py3-none-any.whl (37 kB)
+#9 3.824 Downloading pydantic-2.14.4-py3-none-any.whl (494 kB)
+#9 3.849 Downloading pydantic_core-2.50.5-cp312-cp312-musllinux_1_1_aarch64.whl (2.3 MB)
+#9 3.891    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.3/2.3 MB 53.2 MB/s eta 0:00:00
+#9 3.905 Downloading starlette-0.41.3-py3-none-any.whl (73 kB)
+#9 3.919 Downloading anyio-4.16.0-py3-none-any.whl (134 kB)
+#9 3.937 Downloading idna-3.21-py3-none-any.whl (69 kB)
+#9 3.952 Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+#9 3.967 Downloading certifi-2026.11.20-py3-none-any.whl (127 kB)
+#9 4.070 Downloading annotated_types-0.8.0-py3-none-any.whl (13 kB)
+#9 4.084 Downloading typing_inspection-0.4.5-py3-none-any.whl (14 kB)
+#9 4.158 Installing collected packages: typing-extensions, redis, idna, h11, click, certifi, asyncpg, annotated-types, uvicorn, typing-inspection, pydantic-core, httpcore, anyio, starlette, pydantic, httpx, fastapi
+#9 5.717 Successfully installed annotated-types-0.8.0 anyio-4.16.0 asyncpg-0.30.0 certifi-2026.11.20 click-8.5.1 fastapi-0.115.6 h11-0.16.0 httpcore-1.0.9 httpx-0.28.1 idna-3.21 pydantic-2.14.4 pydantic-core-2.50.5 redis-5.2.1 starlette-0.41.3 typing-extensions-4.16.0 typing-inspection-0.4.5 uvicorn-0.34.0
+#9 5.717 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+#9 DONE 5.9s
+
+#10 [5/5] COPY . .
+#10 DONE 0.0s
+
+#11 exporting to image
+#11 exporting layers
+#11 exporting layers 1.0s done
+#11 exporting manifest sha256:6394a2b95615ffe15e1679d574a6b9488fe1a1d00393217edd8ca4a5cd3f738d done
+#11 exporting config sha256:806eb8a832264bb289ed9321edfedd468532a4547de557f6c03ea55898dc2666 done
+#11 exporting attestation manifest sha256:ddd294b7b138b2fb425fb16037bd3c79052f2e553756bc9c7b7f0c2d6d60d5fe done
+#11 exporting manifest list sha256:e8d71c3c03b270101410f8a50b3111ec88f9191a09bd4dd90915f82c6d82c696 done
+#11 naming to docker.io/library/religuard-services:dev done
+#11 unpacking to docker.io/library/religuard-services:dev
+#11 unpacking to docker.io/library/religuard-services:dev 0.3s done
+#11 DONE 1.4s
+
+#12 resolving provenance for metadata file
+#12 DONE 0.0s
+  inventory  [::]:18002     -> inventory:8002   enabled=True  toxics: none
+  notification [::]:18003     -> notification:8003 enabled=True  toxics: none
+  order_db   [::]:15432     -> postgres:5432    enabled=True  toxics: none
+  payment    [::]:18001     -> payment:8001     enabled=True  toxics: none
+  redis      [::]:16379     -> redis:6379       enabled=True  toxics: none
+ Image religuard-services:dev Building 
+ Image religuard-services:dev Built 
+ Network religuard_default Creating 
+ Network religuard_default Creating 
+ Network religuard_default Created 
+ Network religuard_default Created 
+ Container religuard-postgres-1 Creating 
+ Container religuard-redis-1 Creating 
+ Container religuard-redis-1 Created 
+ Container religuard-postgres-1 Created 
+ Container religuard-toxiproxy-1 Creating 
+ Container religuard-payment-1 Creating 
+ Container religuard-toxiproxy-1 Created 
+ Container religuard-payment-1 Created 
+ Container religuard-notification-1 Creating 
+ Container religuard-inventory-1 Creating 
+ Container religuard-notification-1 Created 
+ Container religuard-inventory-1 Created 
+ Container religuard-order-1 Creating 
+ Container religuard-order-1 Created 
+ Container religuard-redis-1 Starting 
+ Container religuard-postgres-1 Starting 
+ Container religuard-redis-1 Started 
+ Container religuard-postgres-1 Started 
+ Container religuard-postgres-1 Waiting 
+ Container religuard-postgres-1 Waiting 
+ Container religuard-postgres-1 Healthy 
+ Container religuard-postgres-1 Healthy 
+ Container religuard-toxiproxy-1 Starting 
+ Container religuard-payment-1 Starting 
+ Container religuard-toxiproxy-1 Started 
+ Container religuard-payment-1 Started 
+ Container religuard-postgres-1 Waiting 
+ Container religuard-postgres-1 Waiting 
+ Container religuard-postgres-1 Healthy 
+ Container religuard-inventory-1 Starting 
+ Container religuard-postgres-1 Healthy 
+ Container religuard-notification-1 Starting 
+ Container religuard-inventory-1 Started 
+ Container religuard-notification-1 Started 
+ Container religuard-inventory-1 Waiting 
+ Container religuard-payment-1 Waiting 
+ Container religuard-payment-1 Healthy 
+ Container religuard-inventory-1 Healthy 
+ Container religuard-order-1 Starting 
+ Container religuard-order-1 Started 
+ Container religuard-inventory-1 Waiting 
+ Container religuard-notification-1 Waiting 
+ Container religuard-order-1 Waiting 
+ Container religuard-postgres-1 Waiting 
+ Container religuard-redis-1 Waiting 
+ Container religuard-toxiproxy-1 Waiting 
+ Container religuard-payment-1 Waiting 
+ Container religuard-inventory-1 Healthy 
+ Container religuard-toxiproxy-1 Healthy 
+ Container religuard-redis-1 Healthy 
+ Container religuard-payment-1 Healthy 
+ Container religuard-postgres-1 Healthy 
+ Container religuard-notification-1 Healthy 
+ Container religuard-order-1 Healthy 

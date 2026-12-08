@@ -1,0 +1,9 @@
+README.md                         | 13 ++++--
+ services/inventory/app.py         | 14 ++++--
+ services/order/app.py             | 89 ++++++++++++++++++++++++++++++++++-----
+ services/payment/app.py           | 24 ++++++++++-
+ tests/functional/test_checkout.py | 31 ++++++++++++++
+ tests/services/test_inventory.py  | 17 ++++++++
+ tests/services/test_order.py      | 36 ++++++++++++++++
+ tests/services/test_payment.py    | 16 +++++++
+ 8 files changed, 221 insertions(+), 19 deletions(-)

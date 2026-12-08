@@ -1,0 +1,190 @@
+diff --git a/README.md b/README.md
+index 890ec1b..59ae8f3 100644
+--- a/README.md
++++ b/README.md
+@@ -63,10 +63,10 @@ Checkout flow: create `PENDING` order → reserve stock → charge → commit st
+ 
+ | Method | Path | What it does |
+ |---|---|---|
+-| POST | `/checkout` | Body `{"sku", "qty", "amount"}`, optional `"customer_email"`, optional header `Idempotency-Key`. 200 `CONFIRMED`; a repeated key returns the same order (no second charge); 202 `PENDING` if paid but still finalizing, or if payment is still being retried (`charge_id` is null): poll `GET /orders/{id}` |
++| POST | `/checkout` | Body `{"sku", "qty", "amount"}`, optional `"customer_email"`, optional headers `Idempotency-Key` and `X-Customer-Id` ([rate limit](#rate-limit)). 200 `CONFIRMED`; a repeated key returns the same order (no second charge); 202 `PENDING` if paid but still finalizing, or if payment is still being retried (`charge_id` is null): poll `GET /orders/{id}` |
+ | GET | `/orders/{id}` | One order |
+ | GET | `/admin/orders?status=` | Orders, optionally filtered by `PENDING` / `CONFIRMED` / `FAILED` |
+-| POST | `/admin/reset` | Stop background work and delete all orders |
++| POST | `/admin/reset` | Stop background work, delete all orders, and clear rate limits |
+ | GET | `/health` | 200 if its DB is reachable, else 503 |
+ 
+ Errors are JSON `{"error": "<code>", "order_id": "...", "status": "FAILED"}`:
+@@ -80,6 +80,18 @@ Errors are JSON `{"error": "<code>", "order_id": "...", "status": "FAILED"}`:
+ | `database_unavailable` | 503 | Orders DB too slow or down |
+ | `idempotency_key_reused_with_different_request` | 409 | Same key, different body |
+ 
++### Rate limit
++
++Each customer, identified by `X-Customer-Id`, may make 5 checkouts in any 60 s (`RATE_LIMIT`, `RATE_WINDOW`). Requests without the header (or with an empty one) share one anonymous limit. Over the limit, checkout answers **429** with a `Retry-After` header and creates no order:
++
++```json
++{"error": "rate_limit_exceeded", "message": "At most 5 checkouts per 60 seconds. Try again in 42 seconds.", "retry_after": 42}
++```
++
++- Every valid checkout request counts, whatever its outcome, including repeats of an `Idempotency-Key`. Poll a `PENDING` order with `GET /orders/{id}`, which is not limited. Rejected requests (429, or 422 for an invalid body) do not count.
++- The counters are in the Order process's memory: a restart clears them, and running several workers or replicas would give each its own limit.
++- **Not authentication:** `X-Customer-Id` is not verified, so a bot that changes it gets a new limit each time. To stop that, have a trusted gateway set the header, or also limit by IP there.
++
+ **Reliability behaviour** (constants at the top of `services/order/app.py`):
+ 
+ | Setting | Value |
+diff --git a/services/order/app.py b/services/order/app.py
+index 66404e6..f904738 100644
+--- a/services/order/app.py
++++ b/services/order/app.py
+@@ -20,12 +20,15 @@ Reliability behaviour:
+     asks Inventory as usual
+   - checkout never waits for Notification: the order row is the outbox (CONFIRMED, has an email,
+     notified_at is NULL), and a background notifier delivers it until Notification accepts it
++  - each customer (X-Customer-Id) gets at most RATE_LIMIT checkouts per RATE_WINDOW seconds
+ """
+ import asyncio
++import math
+ import os
+ import random
+ import time
+ import uuid
++from collections import deque
+ from contextlib import asynccontextmanager
+ from decimal import Decimal
+ 
+@@ -57,6 +60,8 @@ NOTIFY_INTERVAL = 0.5       # seconds between notifier passes
+ NOTIFY_BATCH = 20           # notifications sent concurrently per pass
+ STOCK_CACHE_TTL = 5         # seconds an out_of_stock answer is reused; bounds how stale it can be
+ CACHE_TIMEOUT = 0.1         # seconds per Redis operation, then checkout carries on without it
++RATE_LIMIT = 5              # checkouts per customer in any RATE_WINDOW
++RATE_WINDOW = 60.0          # seconds
+ RETRYABLE_STATUS = {502, 503, 504}
+ 
+ # Error code -> HTTP status returned to the client.
+@@ -128,6 +133,53 @@ class CheckoutRequest(BaseModel):
+     customer_email: str | None = Field(default=None, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
+ 
+ 
++# ---------------------------------------------------------------- rate limit
++#
++# Sliding window per customer, kept in memory (one uvicorn worker), so it needs no dependency and
++# cannot fail open. A restart forgets it. Only accepted checkouts are recorded, so a client that keeps
++# trying while limited is not locked out for longer.
++
++
++class RateLimiter:
++    def __init__(self):
++        self.accepted: dict[str, deque[float]] = {}  # customer -> times of accepted checkouts
++        self.next_sweep = 0.0
++
++    def check(self, customer: str) -> float:
++        """Record a checkout and return 0, or return the seconds until one is allowed."""
++        now = time.monotonic()
++        if now >= self.next_sweep:  # forget idle customers, so made-up IDs do not pile up
++            self.accepted = {c: t for c, t in self.accepted.items() if t[-1] > now - RATE_WINDOW}
++            self.next_sweep = now + RATE_WINDOW
++        times = self.accepted.setdefault(customer, deque())
++        while times and times[0] <= now - RATE_WINDOW:
++            times.popleft()
++        if len(times) >= RATE_LIMIT:
++            return times[0] + RATE_WINDOW - now
++        times.append(now)
++        return 0
++
++    def clear(self) -> None:
++        self.accepted.clear()
++
++
++rate_limiter = RateLimiter()
++
++
++def rate_limited(wait: float) -> JSONResponse:
++    seconds = math.ceil(wait)
++    return JSONResponse(
++        {
++            "error": "rate_limit_exceeded",
++            "message": f"At most {RATE_LIMIT} checkouts per {RATE_WINDOW:.0f} seconds. "
++                       f"Try again in {seconds} seconds.",
++            "retry_after": seconds,
++        },
++        status_code=429,
++        headers={"Retry-After": str(seconds)},
++    )
++
++
+ # ---------------------------------------------------------------- stock cache
+ #
+ # stock:<sku> holds the smallest quantity Inventory recently refused as out_of_stock: any request for
+@@ -515,7 +567,14 @@ async def unhandled(request, exc):
+ 
+ 
+ @app.post("/checkout")
+-async def checkout(req: CheckoutRequest, idempotency_key: str | None = Header(default=None)):
++async def checkout(
++    req: CheckoutRequest,
++    idempotency_key: str | None = Header(default=None),
++    x_customer_id: str | None = Header(default=None),
++):
++    # Before any DB or dependency work, so rejecting costs next to nothing. "" is the anonymous limit.
++    if wait := rate_limiter.check(x_customer_id or ""):
++        return rate_limited(wait)
+     deadline = Deadline(CHECKOUT_DEADLINE)
+     key = idempotency_key or uuid.uuid4().hex
+     order_id = uuid.uuid4().hex
+@@ -598,6 +657,7 @@ async def reset():
+     for task in list(finalizers.values()):
+         task.cancel()
+     finalizers.clear()
++    rate_limiter.clear()
+     app.state.notifier.cancel()  # so nothing is sent after Notification is reset
+     await asyncio.wait({app.state.notifier})
+     if db_stragglers:
+diff --git a/tests/services/test_order.py b/tests/services/test_order.py
+index 716fe9a..28ed209 100644
+--- a/tests/services/test_order.py
++++ b/tests/services/test_order.py
+@@ -128,6 +128,44 @@ def test_notification_outage_does_not_affect_checkout_and_is_delivered_later(cli
+     assert len(sent) == 1
+ 
+ 
++# ---------------------------------------------------------------- rate limit
++
++
++def buy_as(client, customer, key=None):
++    headers = {} if customer is None else {"X-Customer-Id": customer}
++    if key:
++        headers["Idempotency-Key"] = key
++    return client.post(f"{ORDER}/checkout", json={"sku": "SKU-1", "qty": 1, "amount": "10.00"}, headers=headers)
++
++
++def test_sixth_checkout_in_a_minute_is_rejected_without_side_effects(client):
++    assert [buy_as(client, "ada").status_code for _ in range(5)] == [200] * 5
++    r = buy_as(client, "ada")
++    assert r.status_code == 429
++    assert r.json()["error"] == "rate_limit_exceeded"
++    assert 0 < int(r.headers["Retry-After"]) <= 60
++    assert len(client.get(f"{ORDER}/admin/orders").json()) == 5
++    assert stock(client) == (95, 0)
++    assert buy_as(client, "bob").status_code == 200  # other customers are not affected
++    assert buy_as(client, None).status_code == 200
++
++
++def test_requests_without_a_customer_id_share_one_limit(client):
++    assert [buy_as(client, c).status_code for c in (None, "", None, "", None)] == [200] * 5
++    assert buy_as(client, None).status_code == 429
++    assert buy_as(client, "anonymous").status_code == 200  # a real ID cannot collide with it
++
++
++def test_repeated_keys_count_and_the_limit_lifts_after_retry_after(client):
++    """Takes about a minute: the window is 60 s."""
++    key = uuid.uuid4().hex
++    assert [buy_as(client, "ada", key).status_code for _ in range(5)] == [200] * 5
++    r = buy_as(client, "ada", key)
++    assert r.status_code == 429
++    time.sleep(int(r.headers["Retry-After"]))
++    assert buy_as(client, "ada", key).status_code == 200
++
++
+ # ---------------------------------------------------------------- stock cache

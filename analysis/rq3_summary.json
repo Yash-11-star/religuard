@@ -1,27 +1,27 @@
 {
-  "units_total": 1,
-  "units_paired": 1,
+  "units_total": 2,
+  "units_paired": 2,
   "by_condition": {
     "religuard": {
-      "n": 1,
-      "repair_success_pct": 100.0,
-      "clean_repair_pct": 100.0,
-      "first_attempt_clean_pct": 100.0,
-      "mean_attempts": 1.0,
-      "units_with_collateral": 0,
-      "collateral_any_attempt": 0,
-      "targets_fixed_pct": 100.0,
-      "cost_usd": 0.27
-    },
-    "baseline": {
-      "n": 1,
-      "repair_success_pct": 100.0,
-      "clean_repair_pct": 100.0,
-      "first_attempt_clean_pct": 0.0,
+      "n": 2,
+      "repair_success_pct": 50.0,
+      "clean_repair_pct": 50.0,
+      "first_attempt_clean_pct": 50.0,
       "mean_attempts": 2.0,
       "units_with_collateral": 0,
       "collateral_any_attempt": 0,
-      "targets_fixed_pct": 100.0,
+      "targets_fixed_pct": 50.0,
+      "cost_usd": 0.27
+    },
+    "baseline": {
+      "n": 2,
+      "repair_success_pct": 50.0,
+      "clean_repair_pct": 50.0,
+      "first_attempt_clean_pct": 0.0,
+      "mean_attempts": 2.5,
+      "units_with_collateral": 0,
+      "collateral_any_attempt": 0,
+      "targets_fixed_pct": 70.0,
       "cost_usd": 0.59
     }
   },
@@ -48,6 +48,30 @@
         "collateral_any_attempt": 0,
         "targets_fixed_pct": 100.0,
         "cost_usd": 0.59
+      }
+    },
+    "codex": {
+      "religuard": {
+        "n": 1,
+        "repair_success_pct": 0.0,
+        "clean_repair_pct": 0.0,
+        "first_attempt_clean_pct": 0.0,
+        "mean_attempts": 3.0,
+        "units_with_collateral": 0,
+        "collateral_any_attempt": 0,
+        "targets_fixed_pct": 0.0,
+        "cost_usd": 0
+      },
+      "baseline": {
+        "n": 1,
+        "repair_success_pct": 0.0,
+        "clean_repair_pct": 0.0,
+        "first_attempt_clean_pct": 0.0,
+        "mean_attempts": 3.0,
+        "units_with_collateral": 0,
+        "collateral_any_attempt": 0,
+        "targets_fixed_pct": 40.0,
+        "cost_usd": 0
       }
     }
   },
@@ -83,6 +107,30 @@
         "success": true,
         "accepted": true,
         "attempts": 2,
+        "collateral": []
+      }
+    },
+    {
+      "agent": "codex",
+      "run": 1,
+      "change": "02",
+      "targets": [
+        "test_p11_crashed_dependency_fails_fast_then_recovers[payment]",
+        "test_p1_slow_payment_gives_error_within_3s",
+        "test_p3_payment_down_gives_clean_503",
+        "test_p4_payment_503_burst_bounded_retries",
+        "test_p8_failed_payment_releases_reservation[payment_down]"
+      ],
+      "religuard": {
+        "success": false,
+        "accepted": false,
+        "attempts": 3,
+        "collateral": []
+      },
+      "baseline": {
+        "success": false,
+        "accepted": false,
+        "attempts": 3,
         "collateral": []
       }
     }

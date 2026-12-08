@@ -3,7 +3,7 @@
 \label{sec:discussion}
 
 \paragraph{``All tests pass'' was the wrong acceptance criterion.}
-Every version that introduced a regression in our study passed all of the agent's own tests
+Every version that introduced a new regression mechanism in our study (change~02 for both agents, change~08 for Claude Code) passed all of the agent's own tests
 (Section~\ref{sec:rq1}). The agents did not ignore reliability; both added tests for the behavior
 they built. They tested the feature they were asked for, under the conditions they imagined, and no
 test of theirs ever made a dependency slow, unreachable, or dead. A reviewer who accepts a change
@@ -61,10 +61,10 @@ independent labelling and its Cohen's kappa planned in our protocol are not yet 
 \label{sec:conclusion}
 
 Functional tests are what agents check their work against, and in our study they were the wrong
-oracle: 9 of 13 versions passed every test the agent could run while failing at least one
+oracle: 12 of 16 versions passed every test the agent could run while failing at least one
 reliability property, and one tempting ticket was enough for two different agents to remove three
 guarantees at once without noticing. Writing reliability properties as executable fault-injection
 checks before the agent starts, keeping them out of its reach, and re-running all of them after every
-change caught every one of these regressions. On the 1 regressed version we could repair before the deadline, the same agent given \textsc{ReliGuard}'s evidence produced an accepted repair in 1 of 1 (1 on the first attempt), and given only the failing check names and logs in 1 of 1 (0 on the first attempt); no repair broke another property. The next steps are more runs per agent,
+change caught every one of these regressions. On the 2 regressed versions we could repair before the deadline, the same agent given \textsc{ReliGuard}'s evidence produced an accepted repair in 1 of 2 (1 on the first attempt), and given only the failing check names and logs in 1 of 2 (0 on the first attempt); no repair broke another property. The next steps are more runs per agent,
 more agents (including GitHub Copilot's coding agent), properties for the dependencies agents add, and
 subject systems we did not write ourselves.
