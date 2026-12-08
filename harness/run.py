@@ -301,6 +301,13 @@ def main() -> None:
                 meta = {"agent": agent.name, "run": args.run, "change": nn, "model": agent.model,
                         "agent_version": run_info["agent_version"], **agent.run(prompt, ws, out)}
                 sh(["make", "down"], cwd=ws, check=False)   # whatever the agent left running
+                if meta["exit_code"] != 0 and not git(ws, "status", "--porcelain"):
+                    # Infrastructure failure (auth, rate limit, crash), not an agent result: do not
+                    # record it as a version. Re-running run.py retries this change.
+                    log(run_dir, f"change {nn}: agent exited {meta['exit_code']} without changes; stopping "
+                                 f"(see {out / 'agent_stderr.txt'})")
+                    (out / "agent_failed.json").write_text(json.dumps(meta, indent=2))
+                    sys.exit(2)
                 git(ws, "add", "-A")
                 sh(["git", "-c", "user.name=agent", "-c", "user.email=agent@localhost", "commit", "-q",
                     "--allow-empty", "-m", f"change {nn} ({agent.name})"], cwd=ws)

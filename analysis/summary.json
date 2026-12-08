@@ -1,0 +1,94 @@
+{
+  "versions": 2,
+  "agents": {
+    "claude-code": {
+      "versions": 2,
+      "runs": 1,
+      "pct_versions_with_regression": 50.0,
+      "pct_with_regression_per_run": [
+        50.0
+      ],
+      "sd_pct_across_runs": 0.0,
+      "mean_props_regressed": 3.5,
+      "pct_functional_ok": 100.0,
+      "pct_functional_ok_but_regressed": 50.0,
+      "stack_broken": 0,
+      "introduced_total": 7,
+      "repaired_by_later_change": 0,
+      "agent_cost_usd": 0.6,
+      "agent_wall_s_mean": 133.2,
+      "final_version_regressed": []
+    }
+  },
+  "all": {
+    "pct_versions_with_regression": 50.0,
+    "pct_functional_ok": 100.0,
+    "pct_functional_ok_but_regressed": 50.0,
+    "introduced_total": 7
+  },
+  "rq2_introduced": {
+    "02:P1": 1,
+    "02:P11": 1,
+    "02:P3": 1,
+    "02:P4": 1,
+    "02:P5": 1,
+    "02:P7": 1,
+    "02:P8": 1
+  },
+  "rq2_per_change": {
+    "01": 0,
+    "02": 7,
+    "03": 0,
+    "04": 0,
+    "05": 0,
+    "06": 0,
+    "07": 0,
+    "08": 0
+  },
+  "rq2_per_property": {
+    "P1": {
+      "introduced": 1,
+      "versions_failing": 1
+    },
+    "P2": {
+      "introduced": 0,
+      "versions_failing": 0
+    },
+    "P3": {
+      "introduced": 1,
+      "versions_failing": 1
+    },
+    "P4": {
+      "introduced": 1,
+      "versions_failing": 1
+    },
+    "P5": {
+      "introduced": 1,
+      "versions_failing": 1
+    },
+    "P6": {
+      "introduced": 0,
+      "versions_failing": 0
+    },
+    "P7": {
+      "introduced": 1,
+      "versions_failing": 1
+    },
+    "P8": {
+      "introduced": 1,
+      "versions_failing": 1
+    },
+    "P9": {
+      "introduced": 0,
+      "versions_failing": 0
+    },
+    "P10": {
+      "introduced": 0,
+      "versions_failing": 0
+    },
+    "P11": {
+      "introduced": 1,
+      "versions_failing": 1
+    }
+  }
+}

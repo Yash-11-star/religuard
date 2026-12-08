@@ -30,7 +30,8 @@ for nodeid, first in run1.items():
     if first["outcome"] != "passed":
         rerun_file = out / f"rerun_{short(nodeid)}.json"
         rerun = json.loads(rerun_file.read_text()).get(nodeid, {}) if rerun_file.exists() else {}
-        entry["first_run"] = {"outcome": first["outcome"], "message": first["message"], "measured": first["measured"]}
+        entry["first_run"] = {"outcome": first["outcome"], "message": first["message"], "measured": first["measured"],
+                              "fault_state": first.get("fault_state"), "traces": first.get("traces")}
         entry["rerun"] = {"outcome": rerun.get("outcome"), "message": rerun.get("message"), "measured": rerun.get("measured")}
         entry["verdict"] = "flaky" if rerun.get("outcome") == "passed" else "fail"
         entry["message"] = first["message"]
