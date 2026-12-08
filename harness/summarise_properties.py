@@ -19,7 +19,8 @@ def short(nodeid: str) -> str:
 
 
 def prop(nodeid: str) -> str:
-    return re.search(r"test_(p\d+)_", nodeid).group(1).upper()
+    # The test name, not the file name: test_p1_p3_*.py::test_p2_* is P2.
+    return re.search(r"test_(p\d+)_", nodeid.split("::")[-1]).group(1).upper()
 
 
 summary = {}
