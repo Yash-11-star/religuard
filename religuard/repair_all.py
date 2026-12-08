@@ -34,7 +34,7 @@ def units() -> list[tuple[str, int, str]]:
     return seen
 
 
-def study_complete(agents=("claude-code", "codex"), runs=3) -> bool:
+def study_complete(agents=("claude-code", "codex"), runs=2) -> bool:
     return all((ROOT / "results" / "study" / a / f"r{k}" / "change_08" / "check.json").exists()
                for a in agents for k in range(1, runs + 1))
 

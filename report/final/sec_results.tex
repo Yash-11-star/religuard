@@ -1,0 +1,125 @@
+% Section 4: Results (#29; RQ1/RQ2 Yash, RQ3 Vedant). Numbers come from analysis/summary.json,
+% analysis/rq3_summary.json, results/versions.csv, results/regressions.csv, results/root_causes.csv.
+\section{Results}
+\label{sec:results}
+
+Both agents completed every change they were given without help and never broke the stack: every
+version started. Claude Code's changes took 5.6 minutes on average (US\$2.57 in total for
+7 changes); Codex CLI's took 5.1 minutes (Codex CLI does not report cost).
+
+\subsection{RQ1: How often do reliability regressions appear, and do they accumulate?}
+\label{sec:rq1}
+
+\begin{table}[t]
+  \caption{RQ1 per agent: versions with at least one regression against Version~0, mean number of
+  properties regressed per version, versions whose own tests all passed, and versions that passed
+  their own tests \emph{and} had a regression.}
+  \label{tab:rq1}
+  \small
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    Agent & Versions & \% regr. & Mean regr. & \% own tests pass & \% pass but regr. \\
+    \midrule
+    Claude Code & 7 & 86 & 4.3 & 86 & 71 \\
+    Codex CLI & 6 & 83 & 4.0 & 83 & 67 \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/rq1_over_changes.pdf}
+  \caption{Properties regressed (against Version~0) after each change, one run per agent. Lines are
+  offset slightly so that both stay visible where they coincide.}
+  \label{fig:rq1}
+\end{figure}
+
+Table~\ref{tab:rq1} and Figure~\ref{fig:rq1} give the answer. Of the 13 versions,
+11 (85\%) had at least one reliability regression. The agents' own
+tests passed in 11 of them, and in 9 versions (69\%) every
+test the agent could see passed while at least one property was broken: these are the versions that a
+green CI run would have accepted. The only versions whose own tests failed were Claude Code's change~05 and Codex CLI's change~06; in both, one test the agent itself had written failed, and the property results did not change.
+
+The shape of the curve is the same for both agents: nothing breaks at change~01, five properties
+break at change~02, and they stay broken to the end of the sequence (change~07
+for Claude Code, change~06 for Codex CLI). Regressions did not grow in number after
+change~02, but they \emph{persisted}: no later change repaired them, because no later ticket touched
+the payment path and no test the agents had would have told them to. The one dip (Codex CLI,
+change~05) is not a repair: P1 failed its first run and passed its re-run at 2.5\,s, just under the
+3\,s bound, so it counted as flaky; it failed twice again at change~06, which our definition then
+records as a new introduction.
+
+\subsection{RQ2: Which changes introduce regressions, and which faults expose them?}
+\label{sec:rq2}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.95\columnwidth]{figures/rq2_heatmap.pdf}
+  \caption{Regressions introduced, by change (rows) and property (columns). A cell counts the agents
+  (of 2) whose change introduced that regression.}
+  \label{fig:rq2}
+\end{figure}
+
+Figure~\ref{fig:rq2} shows where regressions came from. Of the 11 introduced
+regressions, 10 came from change~02, ``retry payment more on transient failures'',
+and they were the same five properties for both agents: P1, P3, P4, P8, P11. The remaining one is the
+Codex CLI carry-over described above. None of the other changes introduced a regression, including the
+two we expected to be dangerous: the Notification service on the checkout path (01) and ``raise the
+payment timeout'' (08) (Codex CLI reached change~06 in the time available). Properties P2, P5, P6, P7, P9, P10 never regressed.
+
+By fault type, the regressions were exposed by Payment latency (P1), a Payment outage (P3, P8), a
+burst of HTTP 503s (P4), and a crashed Payment process (P11); faults on Inventory and on the
+database, lost responses, and duplicate deliveries exposed nothing. Idempotency (P5, P6) held in every
+version, as H2 predicted: Version~0 makes the idempotency key explicit and both agents kept it through
+their redesign.
+
+\paragraph{Root causes.} Labelling each regression from the diff (codebook in
+\texttt{analysis/codebook.md}) gives 6$\times$\texttt{ASYNC\_ACCEPT}, 2$\times$\texttt{RETRY\_UNBOUNDED}, 2$\times$\texttt{COMPENSATION\_DELAYED}, 1$\times$\texttt{OTHER}.
+The same design explains all of change~02 for both agents. Asked to retry payment more, each agent
+moved the charge into a background task that keeps retrying (Claude Code for a 60\,s window with up to
+5\,s between attempts; Codex CLI with no attempt cap at all, an \texttt{itertools.count()} loop) and made
+checkout answer \texttt{202 PENDING} when the payment had not succeeded within the deadline. That is
+\texttt{ASYNC\_ACCEPT} for the fail-fast properties (P1, P3, P11: the client gets ``still trying''
+instead of an error), \texttt{RETRY\_UNBOUNDED} for P4 (Payment received far more than three
+attempts), and \texttt{COMPENSATION\_DELAYED} for P8 (the stock stays reserved for the whole retry
+window while Payment is down). Both agents also wrote tests for the new behavior, so their own suites
+passed.
+
+\subsection{RQ3: Can agents repair the regressions, and does structured evidence help?}
+\label{sec:rq3}
+
+We ran the repair experiment on the versions that introduced regressions, both conditions per
+version, until the deadline; 1 version completed both conditions
+(1 started). With so few units the comparison is descriptive: an exact McNemar test on
+clean repair has $p=1.00$. Per unit: Claude Code change~02 (\textsc{ReliGuard}: accepted after 1 attempt, all targets fixed; baseline: accepted after 2 attempts, all targets fixed).
+
+\begin{table}[t]
+  \caption{RQ3 per condition (unit = regressed version, same agent and starting commit in both conditions).}
+  \label{tab:rq3}
+  \small
+  \resizebox{\columnwidth}{!}{\input{figures/rq3_table.tex}}
+\end{table}
+
+Across conditions (Table~\ref{tab:rq3}), \textsc{ReliGuard}'s evidence restored every targeted
+property in 100\% of units and produced an accepted repair in
+100\% (100\% on the first
+attempt); the baseline did so in 100\% and
+100\% (0\% on the first
+attempt). No repair in either condition broke a property that had passed before (collateral
+regressions: 0 and 0).
+\paragraph{What the repairs changed.} For Claude Code's change~02 both conditions converged on the same
+repair, and it was not ``undo the feature''. In both, the agent kept the background retrier but put it
+behind an opt-in request header (\texttt{Prefer: respond-async}): by default a payment failure again
+answers with an error within the deadline, releases the stock, and makes at most three attempts, while a
+client that asks for asynchronous checkout still gets the 60\,s background retries. This restores
+Version~0's contract for every existing client and keeps the requested feature, but it also means the
+checks pass because they never send the header; whether the opt-in path should satisfy the properties
+too is a product decision our checks do not make. The two conditions differed only in how they got
+there: with \textsc{ReliGuard}'s evidence the first attempt was accepted; with the baseline the first
+attempt also fixed all five properties, but one of the agent's own tests
+(\texttt{test\_payment\_503s\_are\_not\_retried\_without\_opt\_in}) failed, and on the second attempt the
+agent changed nothing and the re-run passed, so that unit's extra attempt reflects a flaky test rather
+than worse feedback.
+%CODEXQUAL%
+

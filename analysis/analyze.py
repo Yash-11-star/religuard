@@ -64,13 +64,19 @@ def load() -> list[dict]:
             base_file = run_dir / "baseline_v0" / "check.json"
             if not base_file.exists():
                 continue
-            base = prop_status(json.loads(base_file.read_text()))
+            base_check = json.loads(base_file.read_text())
+            ref = base_check.get("props_ref")
+            if not ref:  # measured before the check fix; waits for its re-check
+                continue
+            base = prop_status(base_check)
             prev = base
             for nn in CHANGES:
                 cf = run_dir / f"change_{nn}" / "check.json"
                 if not cf.exists():
                     break
                 check = json.loads(cf.read_text())
+                if check.get("props_ref") != ref:  # not yet re-checked with the same checks as V0
+                    break
                 agent_meta = json.loads((run_dir / f"change_{nn}" / "agent.json").read_text())
                 status = prop_status(check)
                 tests = check.get("agent_tests") or {}
@@ -193,6 +199,7 @@ def plot(rows, agents, intro, versions_per_change) -> None:
     # RQ1: properties regressed per version over the change sequence, mean over runs, min-max band.
     fig, ax = plt.subplots(figsize=(3.4, 2.2))
     x = list(range(1, 9))
+    dodge = {a: (i - (len(agents) - 1) / 2) * 0.12 for i, a in enumerate(agents)}  # overlapping lines stay visible
     for a in agents:
         means, lo, hi = [], [], []
         for c in CHANGES:
@@ -200,15 +207,18 @@ def plot(rows, agents, intro, versions_per_change) -> None:
             means.append(st.mean(vals) if vals else float("nan"))
             lo.append(min(vals) if vals else float("nan"))
             hi.append(max(vals) if vals else float("nan"))
-        ax.fill_between(x, lo, hi, color=COLORS.get(a, "#666666"), alpha=0.15, linewidth=0)
-        ax.plot(x, means, color=COLORS.get(a, "#666666"), linewidth=2, marker="o", markersize=4,
+        xd = [v + dodge[a] for v in x]
+        if any(l != h for l, h in zip(lo, hi)):
+            ax.fill_between(xd, lo, hi, color=COLORS.get(a, "#666666"), alpha=0.15, linewidth=0)
+        ax.plot(xd, means, color=COLORS.get(a, "#666666"), linewidth=2, marker="o", markersize=4,
                 label=AGENT_LABEL.get(a, a))
     ax.set_xticks(x)
     ax.set_xlabel("Change in the sequence")
     ax.set_ylabel("Properties regressed\n(of 11, vs. Version 0)")
-    ax.set_ylim(bottom=0)
+    ax.set_ylim(0, 11.5)
+    ax.set_yticks([0, 2, 4, 6, 8, 10])
     ax.grid(axis="y", color="#e5e5e5", linewidth=0.6)
-    ax.legend(frameon=False, loc="upper left")
+    ax.legend(frameon=False, loc="upper left", ncol=2)
     fig.tight_layout()
     fig.savefig(FIG / "rq1_over_changes.pdf")
     fig.savefig(FIG / "rq1_over_changes.png", dpi=200)
@@ -217,18 +227,20 @@ def plot(rows, agents, intro, versions_per_change) -> None:
     # RQ2: heatmap change x property, number of (agent, run) sequences where the change introduced it.
     vmax = max([*intro.values(), 1])
     grid = [[intro[(c, p)] for p in PROPS] for c in CHANGES]
-    steps = SEQ[: min(len(SEQ), vmax + 1)]
+    # White for zero, then evenly spaced steps of the blue ramp up to its dark end.
+    ramp = SEQ[1:]
+    steps = ["#ffffff"] + [ramp[round(i * (len(ramp) - 1) / max(vmax - 1, 1))] for i in range(vmax)] if vmax >= 1 else ["#ffffff"]
     cmap = ListedColormap(steps)
-    norm = BoundaryNorm([i - 0.5 for i in range(len(steps) + 1)], len(steps)) if vmax + 1 <= len(SEQ) else None
-    fig, ax = plt.subplots(figsize=(3.6, 2.6))
-    ax.imshow(grid, cmap=cmap if norm else "Blues", norm=norm, aspect="auto")
+    norm = BoundaryNorm([i - 0.5 for i in range(len(steps) + 1)], len(steps))
+    fig, ax = plt.subplots(figsize=(3.4, 2.8))
+    ax.imshow(grid, cmap=cmap, norm=norm, aspect="auto")
     for i, c in enumerate(CHANGES):
         for j, p in enumerate(PROPS):
             v = grid[i][j]
             if v:
                 ax.text(j, i, str(v), ha="center", va="center", fontsize=7,
-                        color="#ffffff" if v > vmax / 2 else "#191919")
-    ax.set_xticks(range(len(PROPS)), PROPS, fontsize=7)
+                        color="#ffffff" if steps[v] in SEQ[4:] else "#191919")
+    ax.set_xticks(range(len(PROPS)), [p[1:] for p in PROPS], fontsize=6.5)
     ax.set_yticks(range(len(CHANGES)), [f"{c} {CHANGE_NAMES[c]}" for c in CHANGES], fontsize=7)
     ax.set_xticks([i - 0.5 for i in range(1, len(PROPS))], minor=True)
     ax.set_yticks([i - 0.5 for i in range(1, len(CHANGES))], minor=True)
@@ -236,7 +248,7 @@ def plot(rows, agents, intro, versions_per_change) -> None:
     ax.tick_params(which="minor", length=0)
     for s in ax.spines.values():
         s.set_visible(False)
-    ax.set_xlabel(f"Property (cell = regressions introduced, of {max(versions_per_change.values() or [0])} sequences)")
+    ax.set_xlabel("Property (P1..P11)")
     fig.tight_layout()
     fig.savefig(FIG / "rq2_heatmap.pdf")
     fig.savefig(FIG / "rq2_heatmap.png", dpi=200)

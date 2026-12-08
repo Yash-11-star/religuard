@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REPAIR = ROOT / "results" / "repair"
 FIG = ROOT / "report" / "final" / "figures"
 CONDS = ["religuard", "baseline"]
-LABEL = {"religuard": "ReliGuard evidence", "baseline": "Baseline (test name + log)"}
+LABEL = {"religuard": "ReliGuard", "baseline": "Baseline"}
 COLORS = {"religuard": "#257de0", "baseline": "#9c9c9c"}
 AGENT_LABEL = {"claude-code": "Claude Code", "codex": "Codex CLI"}
 

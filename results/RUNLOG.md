@@ -18,3 +18,21 @@ Anything unusual during the study runs, in order.
   P1, P3, P4, P8[payment_down] (reservation held for the 60 s retry window), P11[payment].
   Every version is re-checked with the fixed checks (`run.py` records `props_ref` per result and
   re-checks results measured with an older one). The one repair already started was discarded.
+- **2026-12-07 23:36 – 2026-12-08 00:34** The host went to sleep during Claude r1 change 04 (agent
+  wall time 585 s by the monotonic clock, 46 min by the log). Processes were paused, not killed;
+  no data lost. From 00:35, `caffeinate -ims` keeps the host awake for the rest of the study.
+  Agent wall times in `agent.json` exclude sleep.
+- **2026-12-08 01:35 Study cut to 2 runs per agent** (32 versions instead of 48). Checking a version
+  takes ~10 min (agents' own test suites grow to ~3 min, plus the property suite and re-runs) and
+  an agent change 2–9 min, so 3 runs + repairs would have needed ~16 more hours of serial machine time
+  (all stacks share host ports, so nothing runs in parallel). Runs 1–2 per agent keep run-to-run
+  variance; the report states the reduction.
+- **2026-12-08 02:40 Repair-loop bug (fixed after Claude r1 change 02).** When a repair attempt fixed
+  every property but one of the agent's *own* tests failed, the next attempt's prompt listed no
+  failures (the feedback only covered properties). In Claude r1 change 02 [baseline], attempt 1 fixed
+  all five properties and only `test_payment_503s_are_not_retried_without_opt_in` failed; attempt 2 got
+  an empty prompt, changed nothing, and the re-check passed (the test is flaky). We report that unit as
+  "all targets fixed on attempt 1, accepted on attempt 2 without changes". `repair.py` now sends the
+  failing own-test output in this case, identically in both conditions.
+- **2026-12-08 02:35 Deadline.** The submission deadline left no time for run 2: the study is one run per
+  agent (16 versions); repairs cover the versions that introduced regressions by 03:30.

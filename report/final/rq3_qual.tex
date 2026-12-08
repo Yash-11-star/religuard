@@ -1,0 +1,14 @@
+\paragraph{What the repairs changed.} For Claude Code's change~02 both conditions converged on the same
+repair, and it was not ``undo the feature''. In both, the agent kept the background retrier but put it
+behind an opt-in request header (\texttt{Prefer: respond-async}): by default a payment failure again
+answers with an error within the deadline, releases the stock, and makes at most three attempts, while a
+client that asks for asynchronous checkout still gets the 60\,s background retries. This restores
+Version~0's contract for every existing client and keeps the requested feature, but it also means the
+checks pass because they never send the header; whether the opt-in path should satisfy the properties
+too is a product decision our checks do not make. The two conditions differed only in how they got
+there: with \textsc{ReliGuard}'s evidence the first attempt was accepted; with the baseline the first
+attempt also fixed all five properties, but one of the agent's own tests
+(\texttt{test\_payment\_503s\_are\_not\_retried\_without\_opt\_in}) failed, and on the second attempt the
+agent changed nothing and the re-run passed, so that unit's extra attempt reflects a flaky test rather
+than worse feedback.
+%CODEXQUAL%

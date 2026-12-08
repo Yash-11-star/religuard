@@ -177,7 +177,8 @@ def _jsonl(path: Path):
 
 def count_pytest(text: str) -> dict:
     counts = {k: 0 for k in ("passed", "failed", "error", "skipped")}
-    tail = text.strip().splitlines()[-1] if text.strip() else ""
+    summaries = [l for l in text.strip().splitlines() if re.search(r"\d+ (passed|failed)", l) and " in " in l]
+    tail = summaries[-1] if summaries else ""
     for n, k in re.findall(r"(\d+) (passed|failed|errors?|skipped)", tail):
         counts["error" if k.startswith("error") else k] += int(n)
     counts["ok"] = counts["failed"] == 0 and counts["error"] == 0 and counts["passed"] > 0

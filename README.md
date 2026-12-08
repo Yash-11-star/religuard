@@ -241,6 +241,40 @@ ACM double-column template, ≤ 8 pages: updated Abstract/Intro, Related Work, M
 
 ---
 
+## Reproducing the study
+
+Requires macOS or Linux, Docker (4 GB RAM is enough), Python 3.12+, `git`, and the agent CLIs you
+want to run, logged in (`claude` for Claude Code, `codex` for Codex CLI; see `harness/AGENTS.md` for
+the exact versions and flags). Agent workspaces are created under `~/religuard-runs/` (inside `$HOME`,
+because Docker VMs on macOS share only the home folder).
+
+```bash
+make venv                                   # test dependencies in .venv
+make up && make test-functional && make properties && make down   # Version 0: everything passes
+
+# Study (#24): one agent, one run = Version 0 + changes 01..08, each checked with P1-P11.
+python3 harness/run.py --agent claude-code --run 1        # results/study/claude-code/r1/
+python3 harness/run.py --agent codex --run 1              # several can run at once; they take turns on Docker
+
+# Repair experiment (#25): every version that introduced a regression, both feedback conditions.
+python3 religuard/repair_all.py                           # results/repair/
+python3 religuard/evidence.py results/study/claude-code/r1/change_02   # the evidence for one version
+
+# Analysis (#26, #28): tables and figures in report/final/figures/
+.venv/bin/pip install matplotlib
+.venv/bin/python analysis/analyze.py && .venv/bin/python analysis/rq3.py
+```
+
+`run.py` resumes where it stopped, and re-checks any version that was measured with an older version
+of the checks. Everything unusual that happened during our runs is in `results/RUNLOG.md`.
+
+| Path | What it holds |
+|---|---|
+| `results/study/<agent>/r<k>/change_NN/` | `prompt.txt`, the agent's transcript, `diff.patch`, `agent.json` (time, turns, tokens, cost), `check.json` + `properties.json` (verdict and every measured value per check), `failures.md` |
+| `results/repair/<agent>/r<k>/change_NN/<condition>/` | `repair.json` and, per attempt, the prompt (ReliGuard evidence or baseline), transcript, diff, and full re-check |
+| `results/versions.csv`, `results/regressions.csv` | one row per version / per introduced regression |
+| `results/root_causes.csv`, `analysis/codebook.md` | root-cause labels (#27) |
+
 ## Running locally
 
 Requires Docker Desktop (running) and Python 3.

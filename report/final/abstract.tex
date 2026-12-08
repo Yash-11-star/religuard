@@ -1,0 +1,15 @@
+AI coding agents are increasingly asked to keep changing existing systems, and each change is
+usually accepted when its functional tests pass. Those tests say nothing about whether the change
+quietly broke how the system behaves when a dependency is slow, down, or crashes. We call such
+silent breakage a \emph{reliability regression}. We built a checkout application of three
+microservices whose Version~0 satisfies eleven reliability properties, written as executable
+fault-injection checks before any agent touched the code, and drove two coding agents (Claude Code
+and Codex CLI) through the same sequence of eight ordinary product tickets, checking every property
+after every change with the checks hidden from the agents. Of the 13 versions they produced, 11 (85\%) had at least one reliability regression, and 9 of those passed every test the agent itself could run. Both agents, independently,
+answered the ticket ``retry payment more'' with the same design: retry in the background and answer
+\texttt{202 PENDING}, which removed the bounded response time, the bounded number of attempts, and the
+prompt release of reserved stock at once. The regressions persisted through every later change.
+We also built \textsc{ReliGuard}, which turns a failing property into structured evidence (fault,
+expected and observed behavior, a request trace rebuilt from the dependencies' records, and the
+responsible diff hunk) and accepts a repair only if the whole suite passes. On the 1 regressed version we could repair before the deadline, the same agent given \textsc{ReliGuard}'s evidence produced an accepted repair in 1 of 1 (1 on the first attempt), and given only the failing check names and logs in 1 of 1 (0 on the first attempt); no repair broke another property. We release the
+system, change requests, checks, harness, and all transcripts.

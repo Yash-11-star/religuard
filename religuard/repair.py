@@ -125,6 +125,13 @@ def main() -> None:
         if current.get("stack_up") is False:  # same message in both conditions
             up = (feedback_dir / "make_up.txt").read_text().splitlines()[-40:] if (feedback_dir / "make_up.txt").exists() else []
             prompt = PREAMBLE.format(what="The stack no longer starts.") + "\n`make up` output:\n\n```\n" + "\n".join(up) + "\n```\n"
+        elif not failing(current.get("properties") or {}):  # only the agent's own tests fail: same message in both conditions
+            tails = []
+            for target in ("test-services", "test-functional"):
+                f = feedback_dir / f"{target}.txt"
+                if f.exists() and not (current.get("agent_tests") or {}).get(target, {}).get("ok", True):
+                    tails.append(f"$ make {target}\n" + "\n".join(f.read_text().splitlines()[-30:]))
+            prompt = PREAMBLE.format(what="The repository's own tests fail.") + "\n```\n" + "\n\n".join(tails) + "\n```\n"
         elif args.condition == "religuard":
             prompt = religuard_prompt(feedback_dir, diff_patch)
         else:

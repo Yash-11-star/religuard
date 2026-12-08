@@ -33,3 +33,5 @@ results/raw/
 # Built report PDFs (contain student IDs; the repo is public)
 report/midpoint/*.pdf
 report/midpoint/ids.tex
+report/final/*.pdf
+report/final/ids.tex

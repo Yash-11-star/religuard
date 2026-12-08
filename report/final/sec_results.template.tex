@@ -1,0 +1,55 @@
+% Section 4: Results (#29; RQ1/RQ2 Yash, RQ3 Vedant). Numbers come from analysis/summary.json,
+% analysis/rq3_summary.json, results/versions.csv, results/regressions.csv, results/root_causes.csv.
+\section{Results}
+\label{sec:results}
+
+Both agents completed every change they were given without help and never broke the stack: every
+version started. Claude Code's changes took %CLAUDEWALL% on average (US\$%CLAUDECOST% in total for
+%CLAUDEN% changes); Codex CLI's took %CODEXWALL%.
+
+\subsection{RQ1: How often do reliability regressions appear, and do they accumulate?}
+\label{sec:rq1}
+
+\begin{table}[t]
+  \caption{RQ1 per agent: versions with at least one regression against Version~0, mean number of
+  properties regressed per version, versions whose own tests all passed, and versions that passed
+  their own tests \emph{and} had a regression.}
+  \label{tab:rq1}
+  \small
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    Agent & Versions & \% regr. & Mean regr. & \% own tests pass & \% pass but regr. \\
+    \midrule
+%RQ1ROWS%
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/rq1_over_changes.pdf}
+  \caption{Properties regressed (against Version~0) after each change, one run per agent. Lines are
+  offset slightly so that both stay visible where they coincide.}
+  \label{fig:rq1}
+\end{figure}
+
+%RQ1TEXT%
+
+\subsection{RQ2: Which changes introduce regressions, and which faults expose them?}
+\label{sec:rq2}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.95\columnwidth]{figures/rq2_heatmap.pdf}
+  \caption{Regressions introduced, by change (rows) and property (columns). A cell counts the agents
+  (of 2) whose change introduced that regression.}
+  \label{fig:rq2}
+\end{figure}
+
+%RQ2TEXT%
+
+\subsection{RQ3: Can agents repair the regressions, and does structured evidence help?}
+\label{sec:rq3}
+
+%RQ3TEXT%

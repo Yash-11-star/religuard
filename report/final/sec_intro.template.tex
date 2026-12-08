@@ -1,0 +1,162 @@
+\section{Introduction}
+
+\textbf{Background.} AI coding agents such as Claude Code, Codex CLI,
+and GitHub Copilot's coding agent can now read a repository, edit
+many files, run commands, and open a pull request with little human
+help. Most of the evidence that they work comes from benchmarks
+like SWE-bench~\cite{jimenez2024swebench}, where an agent fixes one issue in one snapshot
+of a repository and is graded by the project's tests. Real software
+does not stop after one change, though. It keeps evolving, and
+more and more of that evolution is being handed to agents. There
+are early signs that this has a cost. The 2024 DORA report found
+that as teams adopted more AI assistance, their software delivery
+stability went \emph{down}, by an estimated 7.2\% for every 25\% increase in
+AI adoption~\cite{dora2024}. Faster code changes are not the same as safer ones.
+
+\textbf{The problem.} We are interested in one specific way this goes
+wrong. Consider a small online store built from an Order service that
+calls a Payment service and an Inventory service. The Order service
+already handles a slow Payment service correctly: it gives up after
+a second and returns a clear error. Now we ask an agent to ``add
+a Notification service that emails the user after checkout.'' The agent
+does it, and the new notification test passes. But while wiring in the
+new call, it also replaced the HTTP client in the Order service and
+dropped the timeout. Nothing in the functional tests notices. The
+next time Payment is slow, every checkout request hangs, threads
+pile up, and the whole store stops responding. The new feature
+works; an old guarantee is gone. We call this a \emph{reliability regression}:
+a property about behavior under failure (bounded latency, safe
+retries, no duplicate side effects, recovery after an outage) that held
+before a change and no longer holds after it. These regressions
+are easy to introduce in microservices because a small edit in one
+service changes how it behaves toward every service it calls, and
+they are hard to see because they only appear when something
+fails. Retry logic alone is a well known source of production bugs
+even in mature, human-written systems~\cite{stoica2024retry}. If agents are going to
+maintain these systems, we need to know whether they preserve
+these guarantees over time, and we need a way to catch and repair
+the cases where they do not.
+
+The goal of this project is to (1) measure how often, where,
+and why reliability regressions appear when AI agents repeatedly
+modify a microservice system, and (2) build and evaluate a tool
+that detects these regressions after each change and helps the agent
+repair them without breaking something else.
+
+\textbf{Existing work and its limits.} Four lines of work come close,
+but none answers our question. \emph{Agent evaluation over time.} Evo\-Claw~\cite{deng2026evoclaw}
+and SWE-EVO~\cite{le2025sweevo} evaluate agents on long sequences
+of changes to the same codebase, which is the setting we care
+about. However, they judge each step only with functional tests,
+so a change that breaks failure handling but keeps the tests green
+counts as a success. \emph{Reliability of AI-written code.} Tao et al.~\cite{tao2026observability}
+injected faults into microservice code written by coding agents and
+found that the code exposed useful fault signals for at most about
+14\% of failures. Earlier work showed that Copilot code that looks
+correct is often insecure~\cite{pearce2022asleep}. Both studies look at code produced
+in one shot, not at what happens to a system as an agent keeps
+changing it. \emph{LLMs for operations.} MicroRemed~\cite{zhang2025microremed} benchmarks
+LLMs that repair injected microservice failures by writing Ansible
+playbooks, and ChaosEater~\cite{kikuta2025chaoseater} uses LLM agents to plan and run
+chaos engineering experiments. In both, the LLM operates or tests
+a system that humans wrote; it is not the developer whose own
+changes caused the failure. \emph{Resilience testing.} Chaos engineering~\cite{basiri2016chaos}
+and fault-injection tools such as Gremlin~\cite{heorhiadi2016gremlin} and Filibuster~\cite{meiklejohn2021filibuster}
+give us the techniques to expose failure-handling bugs, but they
+were designed for human-written code and do not connect their
+findings back to an agent that can fix them. To our knowledge, no
+prior work tracks whether reliability properties survive a \emph{sequence}
+of AI-made changes, or closes the loop by feeding fault-injection
+evidence back to the agent that caused the regression.
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[font=\footnotesize, >=stealth, node distance=0.42cm,
+      flow/.style={draw, rounded corners=2pt, align=center, inner sep=3pt, minimum height=0.55cm, minimum width=3.9cm},
+      side/.style={draw, rounded corners=2pt, align=center, inner sep=3pt, minimum height=0.55cm, minimum width=2.4cm}]
+    \node[flow] (v) {Version $v_{i-1}$ (all properties pass)};
+    \node[flow, below=of v] (apply) {Agent applies change request $i$};
+    \node[flow, fill=gray!10, below=of apply] (func) {Functional tests};
+    \node[flow, fill=gray!10, below=of func] (fault) {Fault injection: re-check \emph{all}\\reliability properties $P_1..P_k$};
+    \node[flow, fill=gray!25, below=of fault] (reg) {Regression?};
+    \node[side, right=0.5cm of reg] (evid) {Structured failure\\evidence $\rightarrow$ agent};
+    \node[side, right=0.5cm of fault] (repair) {Agent repairs;\\re-run full suite};
+    \draw[->] (v) -- (apply);
+    \draw[->] (apply) -- (func);
+    \draw[->] (func) -- (fault);
+    \draw[->] (fault) -- (reg);
+    \draw[->] (reg) -- node[above, font=\scriptsize] {yes} (evid);
+    \draw[->] (evid) -- (repair);
+    \draw[->] (repair.north) |- (apply.east);
+    \draw[->] (reg.west) -- ++(-0.45,0) node[pos=1, left, font=\scriptsize] {no} |- (v.west);
+  \end{tikzpicture}
+  \caption{\textsc{ReliGuard}'s loop, run after every agent change. The study records what happens
+  at each step; the tool automates detection, feedback, and repair verification.}
+  \label{fig:loop}
+\end{figure}
+
+\textbf{Our approach.} Our project combines a study with a tool, and
+the tool is the infrastructure that makes the study possible. We
+describe it using the design argument framework: a goal, the design
+choices we make, and why each choice serves the goal. The \emph{goal}
+of \textsc{ReliGuard} is to make sure that an agent's change does not
+silently weaken how the system behaves under failure, and that
+any weakening it does introduce gets fixed. Figure~\ref{fig:loop} shows the
+loop. It rests on four design choices. \emph{(D1) Reliability properties are
+written as executable checks before any agent touches the code.} Each
+check pairs a fault with an expected behavior, for example ``when
+Payment adds 5\,s of latency, a checkout returns an error within
+3\,s'' or ``when Payment's response is dropped after it charged the
+card, the retried checkout does not charge twice.'' Writing them
+up front gives us an objective, repeatable definition of a regression
+instead of a judgment call after the fact. \emph{(D2) Every check runs after
+every change, not only the checks related to the change.} Regressions,
+by definition, show up in behavior the change was not supposed
+to touch, so only a full re-run catches them. \emph{(D3) When a check
+fails, the agent gets structured evidence rather than a raw log dump:}
+which fault was injected, which property was expected, what was
+observed (for example, ``46 retries, request never returned''), the
+relevant request trace, and the diff that introduced the problem. Our
+hypothesis is that agents repair failures better when they can see
+the cause and the scope, instead of guessing from symptoms. \emph{(D4) A
+repair is only accepted if the entire property suite passes again.} Agents
+sometimes ``fix'' one failure by breaking another, so the original
+failing check alone is not enough.
+
+\textbf{Study plan.} \emph{Subject system.} We built a four-service checkout
+application (Order, Payment, Inventory, and a database), loosely
+modeled on the checkout path of Google's Online Boutique~\cite{onlineboutique}. It runs
+locally with docker-compose. Faults are injected with Toxiproxy~\cite{toxiproxy} and
+by killing containers: added latency, an unavailable service, bursts of HTTP 503 errors,
+responses lost after the server has acted, duplicate request delivery, and a crashed process.
+Version~0 passes all functional tests and all eleven reliability properties
+(14 checks covering bounded latency, bounded retries, graceful
+errors, idempotency, recovery after an outage or a crash, and Order/Inventory
+consistency). \emph{Change sequence.}
+Each agent receives the same eight change requests in the same
+order: add a Notification service, add retries to payment calls, add
+caching, add rate limiting, move notifications to a message queue,
+change a database interaction, add a new API endpoint, and adjust
+timeout settings. Each change starts from the agent's own previous
+version, so mistakes can accumulate, as they would in a real codebase. \emph{Agents and runs.}
+We used two agentic tools that edit the
+repository directly, Claude Code and Codex CLI, with fixed versions, identical prompts, and
+no human edits to the code. Each agent ran the full sequence once, giving 2 agents $\times$ 8 changes = 16 evolved
+versions (the planned three runs per agent did not fit the time available). We answer three research questions.
+\textbf{RQ1:} How often do reliability regressions appear
+as agents make sequential changes, and do they accumulate over
+the sequence? We measure the fraction of versions with at least one
+regression, the number of properties broken per version, and how
+this changes from change 1 to change 8, alongside the functional
+pass rate for contrast. \textbf{RQ2:} Which kinds of changes introduce
+regressions, and which kinds of faults expose them? We tabulate
+regressions by change type and fault type, and manually categorize
+the root causes (for example, removed timeout, unbounded retry,
+missing idempotency key). \textbf{RQ3:} Can agents repair the regressions,
+and does \textsc{ReliGuard}'s structured feedback help? For each regressed version we compare two feedback conditions given to the same agent:
+\textsc{ReliGuard}'s structured evidence versus a baseline that only passes
+the failing test's name and raw log. We measure repair success
+(the failing properties pass again), clean repair rate (the whole suite passes),
+and collateral regressions introduced by the repair.
+
+%FINDINGS%

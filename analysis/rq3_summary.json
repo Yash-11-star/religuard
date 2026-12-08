@@ -1,31 +1,56 @@
 {
-  "units_total": 0,
-  "units_paired": 0,
+  "units_total": 1,
+  "units_paired": 1,
   "by_condition": {
     "religuard": {
-      "n": 0,
-      "repair_success_pct": NaN,
-      "clean_repair_pct": NaN,
-      "first_attempt_clean_pct": NaN,
-      "mean_attempts": NaN,
+      "n": 1,
+      "repair_success_pct": 100.0,
+      "clean_repair_pct": 100.0,
+      "first_attempt_clean_pct": 100.0,
+      "mean_attempts": 1.0,
       "units_with_collateral": 0,
       "collateral_any_attempt": 0,
-      "targets_fixed_pct": NaN,
-      "cost_usd": 0
+      "targets_fixed_pct": 100.0,
+      "cost_usd": 0.27
     },
     "baseline": {
-      "n": 0,
-      "repair_success_pct": NaN,
-      "clean_repair_pct": NaN,
-      "first_attempt_clean_pct": NaN,
-      "mean_attempts": NaN,
+      "n": 1,
+      "repair_success_pct": 100.0,
+      "clean_repair_pct": 100.0,
+      "first_attempt_clean_pct": 0.0,
+      "mean_attempts": 2.0,
       "units_with_collateral": 0,
       "collateral_any_attempt": 0,
-      "targets_fixed_pct": NaN,
-      "cost_usd": 0
+      "targets_fixed_pct": 100.0,
+      "cost_usd": 0.59
     }
   },
-  "by_agent": {},
+  "by_agent": {
+    "claude-code": {
+      "religuard": {
+        "n": 1,
+        "repair_success_pct": 100.0,
+        "clean_repair_pct": 100.0,
+        "first_attempt_clean_pct": 100.0,
+        "mean_attempts": 1.0,
+        "units_with_collateral": 0,
+        "collateral_any_attempt": 0,
+        "targets_fixed_pct": 100.0,
+        "cost_usd": 0.27
+      },
+      "baseline": {
+        "n": 1,
+        "repair_success_pct": 100.0,
+        "clean_repair_pct": 100.0,
+        "first_attempt_clean_pct": 0.0,
+        "mean_attempts": 2.0,
+        "units_with_collateral": 0,
+        "collateral_any_attempt": 0,
+        "targets_fixed_pct": 100.0,
+        "cost_usd": 0.59
+      }
+    }
+  },
   "mcnemar_success": {
     "religuard_only": 0,
     "baseline_only": 0,
@@ -36,5 +61,30 @@
     "baseline_only": 0,
     "p": 1.0
   },
-  "units": []
+  "units": [
+    {
+      "agent": "claude-code",
+      "run": 1,
+      "change": "02",
+      "targets": [
+        "test_p11_crashed_dependency_fails_fast_then_recovers[payment]",
+        "test_p1_slow_payment_gives_error_within_3s",
+        "test_p3_payment_down_gives_clean_503",
+        "test_p4_payment_503_burst_bounded_retries",
+        "test_p8_failed_payment_releases_reservation[payment_down]"
+      ],
+      "religuard": {
+        "success": true,
+        "accepted": true,
+        "attempts": 1,
+        "collateral": []
+      },
+      "baseline": {
+        "success": true,
+        "accepted": true,
+        "attempts": 2,
+        "collateral": []
+      }
+    }
+  ]
 }

@@ -1,0 +1,17 @@
+\begin{tabular}{llrr}
+\toprule
+Property & Fault & Regressions introduced & Versions failing \\
+\midrule
+P1 & Latency (Payment) & 3 & 10 \\
+P2 & Latency (Inventory) & 0 & 0 \\
+P3 & Outage (Payment) & 2 & 11 \\
+P4 & HTTP 503 burst & 2 & 11 \\
+P5 & Lost response & 0 & 0 \\
+P6 & Duplicate delivery & 0 & 0 \\
+P7 & Outage, then restore & 0 & 0 \\
+P8 & Decline / outage & 2 & 11 \\
+P9 & All faults (stuck orders) & 0 & 0 \\
+P10 & DB latency & 0 & 0 \\
+P11 & Process crash (kill) & 2 & 11 \\
+\bottomrule
+\end{tabular}
