@@ -12,7 +12,7 @@ set -euo pipefail
 ws=$(cd "${1:?usage: run_agent.sh <workspace> <NN> <out dir> [prompts ref] [model]}" && pwd)
 nn=${2:?usage}
 out=$(mkdir -p "${3:?usage}" && cd "$3" && pwd)
-ref=${4:-origin/11-change-prompts}
+ref=${4:-v0}
 model=${5:-claude-sonnet-5-5}
 here=$(cd "$(dirname "$0")" && pwd)
 
