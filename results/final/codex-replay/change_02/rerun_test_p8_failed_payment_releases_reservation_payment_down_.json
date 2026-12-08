@@ -1,0 +1,32 @@
+{
+  "properties/test_p7_p10_recovery_consistency.py::test_p8_failed_payment_releases_reservation[payment_down]": {
+    "outcome": "failed",
+    "duration_s": 2.514,
+    "message": "AssertionError: expected the checkout to fail, got 202: {\"order_id\":\"50efacc0994749f3ab213b565f099d57\",\"status\":\"PENDING\",\"charge_id\":null}\nassert 202 >= 400\n +  where 202 = <Response [202 Accepted]>.status_code",
+    "measured": [
+      {
+        "call": "stock",
+        "result": {
+          "sku": "SKU-1",
+          "available": 100,
+          "reserved": 0
+        }
+      },
+      {
+        "call": "checkout",
+        "kwargs": {
+          "qty": 3
+        },
+        "result": {
+          "status": 202,
+          "elapsed_s": 2.509,
+          "body": {
+            "order_id": "50efacc0994749f3ab213b565f099d57",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      }
+    ]
+  }
+}

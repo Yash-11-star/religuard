@@ -1,0 +1,21 @@
+{
+  "properties/test_p1_p3_latency_errors.py::test_p1_slow_payment_gives_error_within_3s": {
+    "outcome": "failed",
+    "duration_s": 18.452,
+    "message": "AssertionError: answered in 18.45s\nassert 18.449876166996546 <= 3.0",
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 504,
+          "elapsed_s": 18.45,
+          "body": {
+            "error": "payment_timeout",
+            "order_id": "4349d98b415645439e0e875802bc3263",
+            "status": "FAILED"
+          }
+        }
+      }
+    ]
+  }
+}

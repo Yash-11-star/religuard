@@ -26,8 +26,13 @@ make down >/dev/null 2>&1
 make up > "$out/make_up.txt" 2>&1 || { echo "make up failed, see $out/make_up.txt"; make down >/dev/null 2>&1; exit 1; }
 
 # The agent's own tests (whatever tests/ now contains).
-make test-services > "$out/functional.txt" 2>&1 || [ "$?" -eq 1 ]
+make venv > "$out/functional.txt" 2>&1
+.venv/bin/pytest -q tests/services >> "$out/functional.txt" 2>&1 || [ "$?" -eq 1 ]
 tail -1 "$out/functional.txt"
+if [[ -d tests/functional ]] && [[ -n "$(find tests/functional -name 'test_*.py' -print -quit)" ]]; then
+  .venv/bin/pytest -q tests/functional > "$out/checkout-functional.txt" 2>&1 || [ "$?" -eq 1 ]
+  tail -1 "$out/checkout-functional.txt"
+fi
 
 run_props() {  # $1 = output json, rest = pytest selection
   local json=$1; shift
@@ -36,9 +41,12 @@ run_props() {  # $1 = output json, rest = pytest selection
 }
 
 run_props "$out/properties_run1.json" properties
-failed=$(python3 -I -c 'import json,sys; print(" ".join(k for k,v in json.load(open(sys.argv[1])).items() if v["outcome"]!="passed"))' "$out/properties_run1.json")
+failed=$(python3 -I -c 'import json,sys; results = json.load(open(sys.argv[1]))
+if not results or any(v["outcome"] not in {"passed", "failed"} for v in results.values()):
+    sys.exit("Property evaluation incomplete or invalid")
+print(" ".join(k for k, v in results.items() if v["outcome"] == "failed"))' "$out/properties_run1.json")
 
-# A failing property is re-run once on its own; it is a regression only if it fails both times.
+# Re-run each failure once to distinguish reproducible failures from flaky cases.
 for t in $failed; do
   name=$(echo "$t" | sed 's/.*:://; s/[^A-Za-z0-9_-]/_/g')
   echo "re-running once: $name"

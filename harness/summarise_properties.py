@@ -3,7 +3,7 @@
 Usage: python3 harness/summarise_properties.py <out dir>   (called by check_version.sh)
 
 Verdict per test: "pass" (passed first time), "flaky" (failed, then passed on the re-run: not a
-regression), "fail" (failed both times: a regression).
+regression), "fail" (failed both times).
 """
 import json
 import re
@@ -29,6 +29,8 @@ for nodeid, first in run1.items():
     if first["outcome"] != "passed":
         rerun_file = out / f"rerun_{short(nodeid)}.json"
         rerun = json.loads(rerun_file.read_text()).get(nodeid, {}) if rerun_file.exists() else {}
+        if rerun.get("outcome") not in {"passed", "failed"}:
+            sys.exit(f"{nodeid}: missing or invalid isolated rerun")
         entry["first_run"] = {"outcome": first["outcome"], "message": first["message"], "measured": first["measured"]}
         entry["rerun"] = {"outcome": rerun.get("outcome"), "message": rerun.get("message"), "measured": rerun.get("measured")}
         entry["verdict"] = "flaky" if rerun.get("outcome") == "passed" else "fail"
@@ -44,7 +46,7 @@ flaky = {k: v for k, v in summary.items() if v["verdict"] == "flaky"}
 if not regressions and not flaky:
     lines.append("None: every property passed on the first run.")
 for name, v in {**regressions, **flaky}.items():
-    kind = "REGRESSION (failed twice)" if v["verdict"] == "fail" else "flaky (failed, then passed on re-run; not a regression)"
+    kind = "REPRODUCIBLE FAILURE (failed twice)" if v["verdict"] == "fail" else "flaky (failed, then passed on re-run; not a regression)"
     lines += [f"## {v['property']} `{name}`: {kind}", "",
               f"First run: `{v['first_run']['message']}`", "",
               f"Re-run: `{v['rerun']['message']}`" if v["verdict"] == "fail" else "Re-run: passed", "",

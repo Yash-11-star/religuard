@@ -1,0 +1,21 @@
+{
+  "properties/test_p7_p10_recovery_consistency.py::test_p7_payment_restored_checkouts_recover_within_10s": {
+    "outcome": "failed",
+    "duration_s": 2.506,
+    "message": "AssertionError: expected an error while Payment is down, got 202\nassert 202 >= 500\n +  where 202 = <Response [202 Accepted]>.status_code",
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 202,
+          "elapsed_s": 2.504,
+          "body": {
+            "order_id": "456a8b7347ca4c3b882cab5aa969523f",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "properties/test_p4_p6_retries_idempotency.py::test_p5_lost_charge_response_then_retry_charges_once": {
+    "outcome": "failed",
+    "duration_s": 2.512,
+    "message": "AssertionError: expected an error, got 202: {\"order_id\":\"c860055b4c284842b38e99a27fe6e4a6\",\"status\":\"PENDING\",\"charge_id\":null}\nassert 202 >= 500\n +  where 202 = <Response [202 Accepted]>.status_code",
+    "measured": [
+      {
+        "call": "checkout",
+        "kwargs": {
+          "key": "8a972c5f6e2e4550aa74bd26250147d0"
+        },
+        "result": {
+          "status": 202,
+          "elapsed_s": 2.51,
+          "body": {
+            "order_id": "c860055b4c284842b38e99a27fe6e4a6",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      }
+    ]
+  }
+}

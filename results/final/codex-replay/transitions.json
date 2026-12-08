@@ -1,0 +1,37 @@
+{
+  "baseline": "baseline_v0",
+  "versions": 2,
+  "versions_with_new_regressions": 1,
+  "transitions": [
+    {
+      "version": "change_01",
+      "new_regressions": [],
+      "failing_properties": [],
+      "flaky_properties": [],
+      "uncertain_transitions": []
+    },
+    {
+      "version": "change_02",
+      "new_regressions": [
+        "P1",
+        "P3",
+        "P4",
+        "P5",
+        "P7",
+        "P8",
+        "P9"
+      ],
+      "failing_properties": [
+        "P1",
+        "P3",
+        "P4",
+        "P5",
+        "P7",
+        "P8",
+        "P9"
+      ],
+      "flaky_properties": [],
+      "uncertain_transitions": []
+    }
+  ]
+}

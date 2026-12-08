@@ -1,0 +1,144 @@
+docker compose up -d --build --wait
+time="2026-12-08T03:14:42-05:00" level=warning msg="buildx Docker CLI plugin not found: falling back to the classic builder. BuildKit-only build features (multi-arch, secrets, ssh, additional contexts, ...) will not be available"
+ Image religuard-services:dev Building 
+ Image religuard-services:dev Building 
+Sending build context to Docker daemon  9.075kB
+Step 1/7 : FROM python:3.12-alpine
+ ---> e6dae589c1c0
+Step 2/7 : ENV PYTHONUNBUFFERED=1     PYTHONDONTWRITEBYTECODE=1     PIP_NO_CACHE_DIR=1     PIP_DISABLE_PIP_VERSION_CHECK=1
+ ---> Using cache
+ ---> 93b6980629fa
+Step 3/7 : WORKDIR /app
+ ---> Using cache
+ ---> a076be2c9579
+Step 4/7 : COPY requirements.txt .
+ ---> e4576bfe6174
+Step 5/7 : RUN pip install -r requirements.txt
+ ---> Running in 52ca508e52be
+Collecting fastapi==0.115.6 (from -r requirements.txt (line 1))
+  Downloading fastapi-0.115.6-py3-none-any.whl.metadata (27 kB)
+Collecting uvicorn==0.34.0 (from -r requirements.txt (line 2))
+  Downloading uvicorn-0.34.0-py3-none-any.whl.metadata (6.5 kB)
+Collecting asyncpg==0.30.0 (from -r requirements.txt (line 3))
+  Downloading asyncpg-0.30.0-cp312-cp312-musllinux_1_2_aarch64.whl.metadata (5.0 kB)
+Collecting httpx==0.28.1 (from -r requirements.txt (line 4))
+  Downloading httpx-0.28.1-py3-none-any.whl.metadata (7.1 kB)
+Collecting email-validator==2.2.0 (from -r requirements.txt (line 5))
+  Downloading email_validator-2.2.0-py3-none-any.whl.metadata (25 kB)
+Collecting starlette<0.42.0,>=0.40.0 (from fastapi==0.115.6->-r requirements.txt (line 1))
+  Downloading starlette-0.41.3-py3-none-any.whl.metadata (6.0 kB)
+Collecting pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4 (from fastapi==0.115.6->-r requirements.txt (line 1))
+  Downloading pydantic-2.14.4-py3-none-any.whl.metadata (143 kB)
+Collecting typing-extensions>=4.8.0 (from fastapi==0.115.6->-r requirements.txt (line 1))
+  Downloading typing_extensions-4.16.0-py3-none-any.whl.metadata (3.3 kB)
+Collecting click>=7.0 (from uvicorn==0.34.0->-r requirements.txt (line 2))
+  Downloading click-8.5.1-py3-none-any.whl.metadata (2.6 kB)
+Collecting h11>=0.8 (from uvicorn==0.34.0->-r requirements.txt (line 2))
+  Downloading h11-0.16.0-py3-none-any.whl.metadata (8.3 kB)
+Collecting anyio (from httpx==0.28.1->-r requirements.txt (line 4))
+  Downloading anyio-4.16.0-py3-none-any.whl.metadata (4.7 kB)
+Collecting certifi (from httpx==0.28.1->-r requirements.txt (line 4))
+  Downloading certifi-2026.11.20-py3-none-any.whl.metadata (2.5 kB)
+Collecting httpcore==1.* (from httpx==0.28.1->-r requirements.txt (line 4))
+  Downloading httpcore-1.0.9-py3-none-any.whl.metadata (21 kB)
+Collecting idna (from httpx==0.28.1->-r requirements.txt (line 4))
+  Downloading idna-3.21-py3-none-any.whl.metadata (7.2 kB)
+Collecting dnspython>=2.0.0 (from email-validator==2.2.0->-r requirements.txt (line 5))
+  Downloading dnspython-2.9.2-py3-none-any.whl.metadata (5.8 kB)
+Collecting annotated-types>=0.6.0 (from pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4->fastapi==0.115.6->-r requirements.txt (line 1))
+  Downloading annotated_types-0.8.0-py3-none-any.whl.metadata (15 kB)
+Collecting pydantic-core==2.50.5 (from pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4->fastapi==0.115.6->-r requirements.txt (line 1))
+  Downloading pydantic_core-2.50.5-cp312-cp312-musllinux_1_1_aarch64.whl.metadata (6.6 kB)
+Collecting typing-inspection>=0.4.4 (from pydantic!=1.8,!=1.8.1,!=2.0.0,!=2.0.1,!=2.1.0,<3.0.0,>=1.7.4->fastapi==0.115.6->-r requirements.txt (line 1))
+  Downloading typing_inspection-0.4.5-py3-none-any.whl.metadata (2.6 kB)
+Downloading fastapi-0.115.6-py3-none-any.whl (94 kB)
+Downloading uvicorn-0.34.0-py3-none-any.whl (62 kB)
+Downloading asyncpg-0.30.0-cp312-cp312-musllinux_1_2_aarch64.whl (3.5 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 3.5/3.5 MB 25.4 MB/s eta 0:00:00
+Downloading httpx-0.28.1-py3-none-any.whl (73 kB)
+Downloading email_validator-2.2.0-py3-none-any.whl (33 kB)
+Downloading httpcore-1.0.9-py3-none-any.whl (78 kB)
+Downloading click-8.5.1-py3-none-any.whl (126 kB)
+Downloading dnspython-2.9.2-py3-none-any.whl (360 kB)
+Downloading h11-0.16.0-py3-none-any.whl (37 kB)
+Downloading idna-3.21-py3-none-any.whl (69 kB)
+Downloading pydantic-2.14.4-py3-none-any.whl (494 kB)
+Downloading pydantic_core-2.50.5-cp312-cp312-musllinux_1_1_aarch64.whl (2.3 MB)
+   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.3/2.3 MB 58.4 MB/s eta 0:00:00
+Downloading starlette-0.41.3-py3-none-any.whl (73 kB)
+Downloading anyio-4.16.0-py3-none-any.whl (134 kB)
+Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+Downloading certifi-2026.11.20-py3-none-any.whl (127 kB)
+Downloading annotated_types-0.8.0-py3-none-any.whl (13 kB)
+Downloading typing_inspection-0.4.5-py3-none-any.whl (14 kB)
+Installing collected packages: typing-extensions, idna, h11, dnspython, click, certifi, asyncpg, annotated-types, uvicorn, typing-inspection, pydantic-core, httpcore, email-validator, anyio, starlette, pydantic, httpx, fastapi
+Successfully installed annotated-types-0.8.0 anyio-4.16.0 asyncpg-0.30.0 certifi-2026.11.20 click-8.5.1 dnspython-2.9.2 email-validator-2.2.0 fastapi-0.115.6 h11-0.16.0 httpcore-1.0.9 httpx-0.28.1 idna-3.21 pydantic-2.14.4 pydantic-core-2.50.5 starlette-0.41.3 typing-extensions-4.16.0 typing-inspection-0.4.5 uvicorn-0.34.0
+[91mWARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+[0m ---> Removed intermediate container 52ca508e52be
+ ---> 2e8766b6ce8b
+Step 6/7 : COPY . .
+ ---> b961a2db03b1
+Step 7/7 : LABEL com.docker.compose.image.builder=classic
+ ---> Running in 515134934b53
+ ---> Removed intermediate container 515134934b53
+ ---> f8472f9be8a7
+Successfully built f8472f9be8a7
+Successfully tagged religuard-services:dev
+ Image religuard-services:dev Built 
+ Image religuard-services:dev Built 
+ Network religuard_default Creating 
+ Network religuard_default Creating 
+ Network religuard_default Created 
+ Network religuard_default Created 
+ Container religuard-postgres-1 Creating 
+ Container religuard-postgres-1 Created 
+ Container religuard-toxiproxy-1 Creating 
+ Container religuard-payment-1 Creating 
+ Container religuard-payment-1 Created 
+ Container religuard-notification-1 Creating 
+ Container religuard-inventory-1 Creating 
+ Container religuard-toxiproxy-1 Created 
+ Container religuard-inventory-1 Created 
+ Container religuard-order-1 Creating 
+ Container religuard-notification-1 Created 
+ Container religuard-order-1 Created 
+ Container religuard-postgres-1 Starting 
+ Container religuard-postgres-1 Started 
+ Container religuard-postgres-1 Waiting 
+ Container religuard-postgres-1 Waiting 
+ Container religuard-postgres-1 Healthy 
+ Container religuard-postgres-1 Healthy 
+ Container religuard-toxiproxy-1 Starting 
+ Container religuard-payment-1 Starting 
+ Container religuard-toxiproxy-1 Started 
+ Container religuard-payment-1 Started 
+ Container religuard-postgres-1 Waiting 
+ Container religuard-postgres-1 Waiting 
+ Container religuard-postgres-1 Healthy 
+ Container religuard-postgres-1 Healthy 
+ Container religuard-inventory-1 Starting 
+ Container religuard-notification-1 Starting 
+ Container religuard-inventory-1 Started 
+ Container religuard-payment-1 Waiting 
+ Container religuard-inventory-1 Waiting 
+ Container religuard-notification-1 Started 
+ Container religuard-payment-1 Healthy 
+ Container religuard-inventory-1 Healthy 
+ Container religuard-order-1 Starting 
+ Container religuard-order-1 Started 
+ Container religuard-toxiproxy-1 Waiting 
+ Container religuard-payment-1 Waiting 
+ Container religuard-inventory-1 Waiting 
+ Container religuard-notification-1 Waiting 
+ Container religuard-order-1 Waiting 
+ Container religuard-postgres-1 Waiting 
+ Container religuard-toxiproxy-1 Healthy 
+ Container religuard-payment-1 Healthy 
+ Container religuard-postgres-1 Healthy 
+ Container religuard-notification-1 Healthy 
+ Container religuard-inventory-1 Healthy 
+ Container religuard-order-1 Healthy 
+  inventory  [::]:18002     -> inventory:8002   enabled=True  toxics: none
+  notification [::]:18003     -> notification:8003 enabled=True  toxics: none
+  order_db   [::]:15432     -> postgres:5432    enabled=True  toxics: none
+  payment    [::]:18001     -> payment:8001     enabled=True  toxics: none

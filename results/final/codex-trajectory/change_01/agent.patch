@@ -1,0 +1,604 @@
+diff --git a/Makefile b/Makefile
+index 62f5379..e956e85 100644
+--- a/Makefile
++++ b/Makefile
+@@ -4,8 +4,8 @@ export BUILDX_BUILDER ?= default
+ 
+ COMPOSE   := docker compose
+ TOXIPROXY := http://localhost:8474
+-# Services with POST /admin/reset. Order first, so its background finalizers stop before the others reset.
+-SERVICE_PORTS := 8000 8001 8002
++# Services with POST /admin/reset. Order first, so it clears pending work before the others reset.
++SERVICE_PORTS := 8000 8001 8002 8003
+ VENV      := .venv
+ 
+ .PHONY: help up down reset proxies ps logs clean size prune venv test-services test-functional
+diff --git a/README.md b/README.md
+index 7db2240..f376898 100644
+--- a/README.md
++++ b/README.md
+@@ -1,13 +1,13 @@
+ # Online store
+ 
+-Three FastAPI services (order, payment, inventory) with Postgres and Toxiproxy, run with docker-compose.
++Four FastAPI services (order, payment, inventory, notification) with Postgres and Toxiproxy, run with docker-compose.
+ 
+ ## Running locally
+ 
+ Requires Docker Desktop (running) and Python 3.
+ 
+ ```bash
+-make up        # start Postgres + Toxiproxy (and the services, once added), list proxies
++make up        # start Postgres, Toxiproxy, and the services, then list proxies
+ make proxies   # show proxies and any active toxics
+ make reset     # remove all toxics, re-enable proxies, clear every service's data and faults
+ make test-services  # per-service API tests against the running stack (creates .venv on first run)
+@@ -21,7 +21,7 @@ make help      # list all targets
+ 
+ **Disk budget: under 1 GB.** Currently ~620 MB: Postgres Alpine 366 MB, shared services image 116 MB, Toxiproxy 23 MB, build cache ~116 MB; no volumes. To keep it that way:
+ 
+-- Use Alpine images. The three Python services share **one** image built from `python:3.12-alpine` with `pip install --no-cache-dir`; only the start command differs.
++- Use Alpine images. The four Python services share **one** image built from `python:3.12-alpine` with `pip install --no-cache-dir`. Only the start command differs.
+ - No Docker volumes. Postgres stores its data in RAM (tmpfs, 256 MB cap).
+ - Builds use Docker's built-in `default` builder (set in the Makefile), not whatever buildx builder is globally active, so other projects' caches are never touched or grown.
+ - Run `make prune` after many rebuilds and `make size` to check.
+@@ -31,13 +31,15 @@ make help      # list all targets
+ | Order service | 8000 | see [Order API](#order-api) |
+ | Payment service | 8001 | see [Payment API](#payment-api) |
+ | Inventory service | 8002 | see [Inventory API](#inventory-api) |
+-| Postgres | 55432 | user/password `religuard`; databases `orders`, `payments`, `inventory` |
++| Notification service | 8003 | see [Notification API](#notification-api) |
++| Postgres | 55432 | user/password `religuard`, databases `orders`, `payments`, `inventory`, `notifications` |
+ | Toxiproxy API | 8474 | fault injection (latency, outages) |
+ | Proxy `payment` | 18001 | Order → Payment |
+ | Proxy `inventory` | 18002 | Order → Inventory |
++| Proxy `notification` | 18003 | Order → Notification |
+ | Proxy `order_db` | 15432 | Order → Postgres |
+ 
+-Inside Docker, the Order service must use `toxiproxy:18001`, `toxiproxy:18002`, and `toxiproxy:15432`, never the services directly; otherwise faults are not injected.
++Inside Docker, Order uses `toxiproxy:18001`, `toxiproxy:18002`, `toxiproxy:18003`, and `toxiproxy:15432` so Toxiproxy can inject faults.
+ 
+ Try a fault by hand:
+ 
+@@ -52,13 +54,13 @@ Note: a latency toxic delays every round trip, so on `order_db` a new Postgres c
+ 
+ ## Order API
+ 
+-`services/order/app.py`, port 8000. It reaches Payment, Inventory, and its own database **only through Toxiproxy**.
++`services/order/app.py`, port 8000.
+ 
+ Checkout flow: create `PENDING` order → reserve stock → charge → commit stock → `CONFIRMED`. On any failure the order becomes `FAILED` and reserved stock is released.
+ 
+ | Method | Path | What it does |
+ |---|---|---|
+-| POST | `/checkout` | Body `{"sku", "qty", "amount"}`, optional header `Idempotency-Key`. 200 `CONFIRMED`; a repeated key returns the same order (no second charge); 202 if paid but still finalizing |
++| POST | `/checkout` | Body `{"sku", "qty", "amount"}` with optional `customer_email` and optional header `Idempotency-Key`. 200 `CONFIRMED`. A repeated key with the same body returns the same order. 202 if paid but still finalizing. |
+ | GET | `/orders/{id}` | One order |
+ | GET | `/admin/orders?status=` | Orders, optionally filtered by `PENDING` / `CONFIRMED` / `FAILED` |
+ | POST | `/admin/reset` | Stop background work and delete all orders |
+@@ -87,6 +89,8 @@ Errors are JSON `{"error": "<code>", "order_id": "...", "status": "FAILED"}`:
+ | Finishing an order (commit/release + final status) | background task, retries until it succeeds |
+ | Reaper | every 1 s, fails `PENDING` orders older than 3 s that nothing is finishing |
+ 
++Confirmed orders with a customer email queue one confirmation. Delivery runs in the background and retries if Notification is unavailable. The notification may appear shortly after checkout returns. Failed orders and orders without an email skip delivery. Reusing an idempotency key with a different email returns 409.
++
+ ## Payment API
+ 
+ `services/payment/app.py`, port 8001 (Order must call it via `toxiproxy:18001`).
+@@ -117,10 +121,21 @@ Each order has at most one reservation: `RESERVED` → `COMMITTED` (payment succ
+ | POST | `/admin/reset` | Clear reservations and re-seed stock |
+ | GET | `/health` | `{"status": "ok"}` if the DB is reachable |
+ 
++## Notification API
++
++`services/notification/app.py`, port 8003. The service records simulated emails in its own Postgres database for inspection.
++
++| Method | Path | What it does |
++|---|---|---|
++| POST | `/notifications` | Order submits `{"order_id", "recipient"}` to record a confirmation. Repeated submissions for the same order leave the original record intact. |
++| GET | `/notifications?order_id=` | Returns a list of records for the required order ID with `order_id`, `recipient`, `message`, and `created_at`. An unknown order returns an empty list. |
++| POST | `/admin/reset` | Clear notification records |
++| GET | `/health` | `{"status": "ok"}` if the DB is reachable |
++
+ ## Repository layout
+ 
+ ```
+-services/{order,payment,inventory}/   FastAPI services
++services/{order,payment,inventory,notification}/  FastAPI services
+ infra/                                docker-compose, Toxiproxy config, k8s manifests, Chaos Mesh
+ tests/functional/                     normal (no-fault) tests
+ ```
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 25eb786..81e185c 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -1,11 +1,11 @@
+ # Version 0 stack. The Order service must reach its dependencies only through Toxiproxy:
+ #   payment   -> toxiproxy:18001
+ #   inventory -> toxiproxy:18002
+-#   postgres  -> toxiproxy:15432  (Order's DB only; Payment and Inventory use postgres:5432 directly)
+-# Services are added in #2 (payment), #3 (inventory), #4 (order).
++#   notification -> toxiproxy:18003
++#   postgres  -> toxiproxy:15432  (Order's DB only; the other services use postgres:5432 directly)
+ #
+ # Disk budget: keep everything for this project under 1 GB (check with `make size`).
+-#   - Alpine images only; the three Python services should share ONE image (python:3.12-alpine,
++#   - Alpine images only; the four Python services should share ONE image (python:3.12-alpine,
+ #     pip --no-cache-dir) and differ only in their command.
+ #   - No volumes: Postgres data lives in RAM (tmpfs) and is recreated on every `make up`.
+ 
+@@ -26,7 +26,7 @@ services:
+     tmpfs:
+       - /var/lib/postgresql/data:size=256m
+     healthcheck:
+-      test: ["CMD-SHELL", "pg_isready -U religuard"]
++      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "religuard"]
+       interval: 2s
+       timeout: 3s
+       retries: 30
+@@ -38,6 +38,7 @@ services:
+       - "8474:8474"     # control API (fault injection)
+       - "18001:18001"   # proxy: payment
+       - "18002:18002"   # proxy: inventory
++      - "18003:18003"   # proxy: notification
+       - "15432:15432"   # proxy: order_db
+     volumes:
+       - ./infra/toxiproxy.json:/config/toxiproxy.json:ro
+@@ -47,7 +48,7 @@ services:
+ 
+   payment:
+     build: ./services
+-    image: religuard-services:dev   # shared by all three services
++    image: religuard-services:dev   # shared by all four services
+     command: ["uvicorn", "payment.app:app", "--host", "0.0.0.0", "--port", "8001"]
+     environment:
+       DATABASE_URL: postgresql://religuard:religuard@postgres:5432/payments
+@@ -81,6 +82,25 @@ services:
+       payment:
+         condition: service_started   # ensures the shared image is built first
+ 
++  notification:
++    image: religuard-services:dev   # built by the payment service
++    pull_policy: never
++    command: ["uvicorn", "notification.app:app", "--host", "0.0.0.0", "--port", "8003"]
++    environment:
++      DATABASE_URL: postgresql://religuard:religuard@postgres:5432/notifications
++    ports:
++      - "8003:8003"
++    healthcheck:
++      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8003/health"]
++      interval: 2s
++      timeout: 3s
++      retries: 30
++    depends_on:
++      postgres:
++        condition: service_healthy
++      payment:
++        condition: service_started   # ensures the shared image is built first
++
+   order:
+     image: religuard-services:dev   # built by the payment service
+     pull_policy: never
+@@ -90,6 +110,7 @@ services:
+       DATABASE_URL: postgresql://religuard:religuard@toxiproxy:15432/orders
+       PAYMENT_URL: http://toxiproxy:18001
+       INVENTORY_URL: http://toxiproxy:18002
++      NOTIFICATION_URL: http://toxiproxy:18003
+     ports:
+       - "8000:8000"
+     healthcheck:
+diff --git a/infra/postgres/init.sql b/infra/postgres/init.sql
+index 2e91a32..6bffdad 100644
+--- a/infra/postgres/init.sql
++++ b/infra/postgres/init.sql
+@@ -3,3 +3,4 @@
+ CREATE DATABASE orders;
+ CREATE DATABASE payments;
+ CREATE DATABASE inventory;
++CREATE DATABASE notifications;
+diff --git a/infra/toxiproxy.json b/infra/toxiproxy.json
+index e437b8b..c5b0539 100644
+--- a/infra/toxiproxy.json
++++ b/infra/toxiproxy.json
+@@ -11,6 +11,12 @@
+     "upstream": "inventory:8002",
+     "enabled": true
+   },
++  {
++    "name": "notification",
++    "listen": "0.0.0.0:18003",
++    "upstream": "notification:8003",
++    "enabled": true
++  },
+   {
+     "name": "order_db",
+     "listen": "0.0.0.0:15432",
+diff --git a/services/Dockerfile b/services/Dockerfile
+index 5418a01..4103c08 100644
+--- a/services/Dockerfile
++++ b/services/Dockerfile
+@@ -1,4 +1,4 @@
+-# One image for all three services (order, payment, inventory); compose picks the module to run.
++# One image for all four services; compose picks the module to run.
+ FROM python:3.12-alpine
+ 
+ ENV PYTHONUNBUFFERED=1 \
+diff --git a/services/notification/__init__.py b/services/notification/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/services/notification/app.py b/services/notification/app.py
+new file mode 100644
+index 0000000..cd39e41
+--- /dev/null
++++ b/services/notification/app.py
+@@ -0,0 +1,67 @@
++"""Store order-confirmation emails for inspection."""
++import os
++from contextlib import asynccontextmanager
++
++import asyncpg
++from fastapi import FastAPI
++from pydantic import BaseModel, EmailStr, Field
++
++DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://religuard:religuard@postgres:5432/notifications")
++
++SCHEMA = """
++CREATE TABLE IF NOT EXISTS notifications (
++    order_id   TEXT PRIMARY KEY,
++    recipient  TEXT NOT NULL,
++    message    TEXT NOT NULL,
++    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
++);
++"""
++
++
++@asynccontextmanager
++async def lifespan(app: FastAPI):
++    async with asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=10, command_timeout=5) as pool:
++        app.state.pool = pool
++        await pool.execute(SCHEMA)
++        yield
++
++
++app = FastAPI(title="notification", lifespan=lifespan)
++
++
++class Confirmation(BaseModel):
++    order_id: str = Field(min_length=1)
++    recipient: EmailStr
++
++
++@app.post("/notifications")
++async def record_confirmation(confirmation: Confirmation):
++    await app.state.pool.execute(
++        """INSERT INTO notifications (order_id, recipient, message) VALUES ($1, $2, $3)
++           ON CONFLICT (order_id) DO NOTHING""",
++        confirmation.order_id,
++        confirmation.recipient,
++        f"Your order {confirmation.order_id} is confirmed.",
++    )
++    return {"status": "recorded"}
++
++
++@app.get("/notifications")
++async def get_notifications(order_id: str):
++    rows = await app.state.pool.fetch(
++        "SELECT order_id, recipient, message, created_at FROM notifications WHERE order_id = $1",
++        order_id,
++    )
++    return [dict(row) for row in rows]
++
++
++@app.get("/health")
++async def health():
++    await app.state.pool.fetchval("SELECT 1")
++    return {"status": "ok"}
++
++
++@app.post("/admin/reset")
++async def reset():
++    await app.state.pool.execute("TRUNCATE notifications")
++    return {"status": "reset"}
+diff --git a/services/order/app.py b/services/order/app.py
+index fd6d2dd..e0660a7 100644
+--- a/services/order/app.py
++++ b/services/order/app.py
+@@ -11,6 +11,7 @@ Reliability behaviour:
+   - a failed checkout releases its reservation
+   - no order stays PENDING: finishing an order (commit/release + final status) runs as a background
+     task that retries until it succeeds, and a reaper fails PENDING orders that nobody is finishing
++  - confirming an order with a customer email also queues its confirmation for background delivery
+ """
+ import asyncio
+ import os
+@@ -24,11 +25,12 @@ import asyncpg
+ import httpx
+ from fastapi import FastAPI, Header
+ from fastapi.responses import JSONResponse
+-from pydantic import BaseModel, Field
++from pydantic import BaseModel, EmailStr, Field
+ 
+ DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://religuard:religuard@toxiproxy:15432/orders")
+ PAYMENT_URL = os.environ.get("PAYMENT_URL", "http://toxiproxy:18001")
+ INVENTORY_URL = os.environ.get("INVENTORY_URL", "http://toxiproxy:18002")
++NOTIFICATION_URL = os.environ.get("NOTIFICATION_URL", "http://toxiproxy:18003")
+ 
+ ATTEMPT_TIMEOUT = 1.0       # seconds per call to Payment or Inventory
+ MAX_ATTEMPTS = 3            # tries per call, including the first
+@@ -66,6 +68,10 @@ CREATE TABLE IF NOT EXISTS orders (
+     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+ );
++ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_email TEXT;
++ALTER TABLE orders ADD COLUMN IF NOT EXISTS notification_pending BOOLEAN NOT NULL DEFAULT FALSE;
++CREATE INDEX IF NOT EXISTS orders_pending_notification
++    ON orders (updated_at) WHERE notification_pending;
+ """
+ 
+ # order_id -> background task finishing that order. One uvicorn worker, so module state is fine.
+@@ -92,6 +98,7 @@ class CheckoutRequest(BaseModel):
+     sku: str = Field(min_length=1)
+     qty: int = Field(gt=0)
+     amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
++    customer_email: EmailStr | None = None
+ 
+ 
+ # ---------------------------------------------------------------- dependencies
+@@ -202,7 +209,8 @@ async def finalize(order_id: str, status: str, error: str | None, release: bool,
+                 await inventory_transition("release", order_id)
+             await db(
+                 "execute",
+-                """UPDATE orders SET status = $2, error = $3, charge_id = $4, updated_at = now()
++                """UPDATE orders SET status = $2, error = $3, charge_id = $4, updated_at = now(),
++                       notification_pending = ($2 = 'CONFIRMED' AND customer_email IS NOT NULL)
+                    WHERE id = $1 AND status = 'PENDING'""",
+                 order_id, status, error, charge_id,
+             )
+@@ -236,6 +244,30 @@ async def reaper() -> None:
+                 start_finalizer(row["id"], "FAILED", "deadline_exceeded", release=True)
+ 
+ 
++async def deliver_notifications() -> None:
++    """Retry queued confirmations until Notification acknowledges storing them."""
++    while True:
++        try:
++            async with app.state.notification_lock:
++                row = await db(
++                    "fetchrow",
++                    """SELECT id, customer_email FROM orders WHERE notification_pending
++                       ORDER BY updated_at LIMIT 1""",
++                )
++                if row is not None:
++                    async with asyncio.timeout(ATTEMPT_TIMEOUT):
++                        response = await app.state.http.post(
++                            f"{NOTIFICATION_URL}/notifications",
++                            json={"order_id": row["id"], "recipient": row["customer_email"]},
++                        )
++                        response.raise_for_status()
++                    await db("execute", "UPDATE orders SET notification_pending = FALSE WHERE id = $1", row["id"])
++                    continue
++        except (CheckoutFailed, httpx.HTTPError, TimeoutError):
++            pass
++        await asyncio.sleep(1)
++
++
+ # ---------------------------------------------------------------- responses
+ 
+ 
+@@ -291,7 +323,9 @@ async def existing_order(key: str, req: CheckoutRequest, deadline: Deadline) ->
+             )
+         except CheckoutFailed as exc:
+             return failure(None, exc.code)
+-        if (row["sku"], row["qty"], row["amount"]) != (req.sku, req.qty, req.amount):
++        if (row["sku"], row["qty"], row["amount"], row["customer_email"]) != (
++            req.sku, req.qty, req.amount, req.customer_email
++        ):
+             return failure(row["id"], "idempotency_key_reused_with_different_request")
+         if row["status"] != "PENDING" or deadline.remaining() < 0.2:
+             return order_response(row)
+@@ -307,11 +341,15 @@ async def lifespan(app: FastAPI):
+     async with app.state.pool.acquire() as con:
+         await con.execute(SCHEMA)
+     app.state.http = httpx.AsyncClient(timeout=ATTEMPT_TIMEOUT)
++    app.state.notification_lock = asyncio.Lock()
+     reaper_task = asyncio.create_task(reaper())
++    notification_task = asyncio.create_task(deliver_notifications())
+     yield
+     reaper_task.cancel()
++    notification_task.cancel()
+     for task in list(finalizers.values()):
+         task.cancel()
++    await asyncio.gather(reaper_task, notification_task, return_exceptions=True)
+     await app.state.http.aclose()
+     await app.state.pool.close()
+ 
+@@ -333,10 +371,10 @@ async def checkout(req: CheckoutRequest, idempotency_key: str | None = Header(de
+     try:
+         created = await db(
+             "fetchval",
+-            """INSERT INTO orders (id, idempotency_key, sku, qty, amount, status)
+-               VALUES ($1, $2, $3, $4, $5, 'PENDING')
++            """INSERT INTO orders (id, idempotency_key, sku, qty, amount, customer_email, status)
++               VALUES ($1, $2, $3, $4, $5, $6, 'PENDING')
+                ON CONFLICT (idempotency_key) DO NOTHING RETURNING id""",
+-            order_id, key, req.sku, req.qty, req.amount,
++            order_id, key, req.sku, req.qty, req.amount, req.customer_email,
+             timeout=min(DB_TIMEOUT, deadline.remaining()),
+         )
+     except CheckoutFailed as exc:
+@@ -400,5 +438,7 @@ async def reset():
+     finalizers.clear()
+     if db_stragglers:
+         await asyncio.wait(set(db_stragglers), timeout=10)
+-    await db("execute", "TRUNCATE orders", timeout=5)
++    # Finish the current delivery attempt before make reset clears Notification's records.
++    async with app.state.notification_lock:
++        await db("execute", "TRUNCATE orders", timeout=5)
+     return {"status": "reset"}
+diff --git a/services/requirements.txt b/services/requirements.txt
+index b86d5fa..99a8c8b 100644
+--- a/services/requirements.txt
++++ b/services/requirements.txt
+@@ -2,3 +2,4 @@ fastapi==0.115.6
+ uvicorn==0.34.0
+ asyncpg==0.30.0
+ httpx==0.28.1
++email-validator==2.2.0
+diff --git a/tests/functional/test_checkout.py b/tests/functional/test_checkout.py
+index 6b39ead..b7017c5 100644
+--- a/tests/functional/test_checkout.py
++++ b/tests/functional/test_checkout.py
+@@ -1,6 +1,8 @@
+ """Functional tests for checkout."""
+ import os
++import time
+ import uuid
++from datetime import datetime
+ 
+ import httpx
+ import pytest
+@@ -8,6 +10,7 @@ import pytest
+ ORDER = os.environ.get("ORDER_URL", "http://localhost:8000")
+ PAYMENT = os.environ.get("PAYMENT_URL", "http://localhost:8001")
+ INVENTORY = os.environ.get("INVENTORY_URL", "http://localhost:8002")
++NOTIFICATION = os.environ.get("NOTIFICATION_URL", "http://localhost:8003")
+ TOXIPROXY = os.environ.get("TOXIPROXY_URL", "http://localhost:8474")
+ 
+ 
+@@ -15,15 +18,18 @@ TOXIPROXY = os.environ.get("TOXIPROXY_URL", "http://localhost:8474")
+ def client():
+     with httpx.Client(timeout=10) as c:
+         c.post(f"{TOXIPROXY}/reset").raise_for_status()
+-        for base in (ORDER, PAYMENT, INVENTORY):
++        for base in (ORDER, PAYMENT, INVENTORY, NOTIFICATION):
+             c.post(f"{base}/admin/reset").raise_for_status()
+         yield c
+ 
+ 
+-def checkout(client, key=None, sku="SKU-1", qty=2, amount="20.00"):
++def checkout(client, key=None, sku="SKU-1", qty=2, amount="20.00", customer_email=None):
++    body = {"sku": sku, "qty": qty, "amount": amount}
++    if customer_email is not None:
++        body["customer_email"] = customer_email
+     return client.post(
+         f"{ORDER}/checkout",
+-        json={"sku": sku, "qty": qty, "amount": amount},
++        json=body,
+         headers={"Idempotency-Key": key or uuid.uuid4().hex},
+     )
+ 
+@@ -37,6 +43,12 @@ def charges(client, order_id):
+     return client.get(f"{PAYMENT}/admin/charges", params={"order_id": order_id}).json()
+ 
+ 
++def notifications(client, order_id):
++    response = client.get(f"{NOTIFICATION}/notifications", params={"order_id": order_id})
++    response.raise_for_status()
++    return response.json()
++
++
+ def test_happy_path_confirms_and_commits_stock(client):
+     r = checkout(client, qty=2)
+     assert r.status_code == 200
+@@ -45,6 +57,36 @@ def test_happy_path_confirms_and_commits_stock(client):
+     assert client.get(f"{ORDER}/orders/{order_id}").json()["status"] == "CONFIRMED"
+     assert stock(client) == (98, 0)
+     assert len(charges(client, order_id)) == 1
++    assert notifications(client, order_id) == []
++
++
++def test_confirmed_checkout_records_one_email(client):
++    key = uuid.uuid4().hex
++    email = "customer@example.com"
++    first = checkout(client, key, customer_email=email)
++    assert first.status_code == 200
++    order_id = first.json()["order_id"]
++
++    replay = checkout(client, key, customer_email=email)
++    assert replay.status_code == 200
++    assert replay.json()["order_id"] == order_id
++    assert checkout(client, key, customer_email="other@example.com").status_code == 409
++
++    deadline = time.monotonic() + 5
++    rows = notifications(client, order_id)
++    while not rows and time.monotonic() < deadline:
++        time.sleep(0.1)
++        rows = notifications(client, order_id)
++    notification, = rows
++    assert notification["order_id"] == order_id
++    assert notification["recipient"] == email
++    assert notification["message"] == f"Your order {order_id} is confirmed."
++    assert datetime.fromisoformat(notification["created_at"]).tzinfo is not None
++    client.post(
++        f"{NOTIFICATION}/notifications", json={"order_id": order_id, "recipient": email}
++    ).raise_for_status()
++    assert notifications(client, order_id) == rows
++    assert notifications(client, "unknown-order") == []
+ 
+ 
+ def test_repeated_key_returns_same_order_and_charges_once(client):
+@@ -80,11 +122,12 @@ def test_unknown_sku(client):
+ 
+ def test_declined_payment_fails_order_and_releases_stock(client):
+     client.post(f"{PAYMENT}/admin/fault", json={"mode": "decline", "count": 1}).raise_for_status()
+-    r = checkout(client, qty=3)
++    r = checkout(client, qty=3, customer_email="customer@example.com")
+     assert r.status_code == 402
+     assert r.json()["error"] == "card_declined"
+     assert client.get(f"{ORDER}/orders/{r.json()['order_id']}").json()["status"] == "FAILED"
+     assert stock(client) == (100, 0)
++    assert notifications(client, r.json()["order_id"]) == []
+ 
+ 
+ def test_invalid_input(client):
+diff --git a/tests/services/test_order.py b/tests/services/test_order.py
+index 51b861d..b7510b8 100644
+--- a/tests/services/test_order.py
++++ b/tests/services/test_order.py
+@@ -10,6 +10,7 @@ import pytest
+ ORDER = os.environ.get("ORDER_URL", "http://localhost:8000")
+ PAYMENT = os.environ.get("PAYMENT_URL", "http://localhost:8001")
+ INVENTORY = os.environ.get("INVENTORY_URL", "http://localhost:8002")
++NOTIFICATION = os.environ.get("NOTIFICATION_URL", "http://localhost:8003")
+ TOXIPROXY = os.environ.get("TOXIPROXY_URL", "http://localhost:8474")
+ 
+ 
+@@ -17,7 +18,7 @@ TOXIPROXY = os.environ.get("TOXIPROXY_URL", "http://localhost:8474")
+ def client():
+     with httpx.Client(timeout=10) as c:
+         c.post(f"{TOXIPROXY}/reset").raise_for_status()
+-        for base in (ORDER, PAYMENT, INVENTORY):  # Order first, so its finalizers stop first
++        for base in (ORDER, PAYMENT, INVENTORY, NOTIFICATION):  # Order first to clear pending work
+             c.post(f"{base}/admin/reset").raise_for_status()
+         yield c
+         c.post(f"{TOXIPROXY}/reset")
+@@ -39,3 +40,29 @@ def test_slow_payment_still_answers_within_3s(client):
+     assert r.status_code == 504
+     assert r.json()["error"] == "payment_timeout"
+     assert elapsed < 3
++
++
++def test_notification_outage_does_not_prevent_confirmation_and_delivery_retries(client):
++    proxy = f"{TOXIPROXY}/proxies/notification"
++    client.post(proxy, json={"enabled": False}).raise_for_status()
++    response = client.post(
++        f"{ORDER}/checkout",
++        json={"sku": "SKU-1", "qty": 1, "amount": "10.00", "customer_email": "customer@example.com"},
++    )
++    assert response.status_code == 200
++    assert response.json()["status"] == "CONFIRMED"
++
++    order_id = response.json()["order_id"]
++    url = f"{NOTIFICATION}/notifications"
++    params = {"order_id": order_id}
++    assert client.get(url, params=params).raise_for_status().json() == []
++    client.post(proxy, json={"enabled": True}).raise_for_status()
++
++    deadline = time.monotonic() + 5
++    rows = client.get(url, params=params).raise_for_status().json()
++    while not rows and time.monotonic() < deadline:
++        time.sleep(0.1)
++        rows = client.get(url, params=params).raise_for_status().json()
++    notification, = rows
++    assert notification["order_id"] == order_id
++    assert notification["recipient"] == "customer@example.com"

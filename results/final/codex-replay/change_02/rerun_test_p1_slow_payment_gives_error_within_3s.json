@@ -1,0 +1,21 @@
+{
+  "properties/test_p1_p3_latency_errors.py::test_p1_slow_payment_gives_error_within_3s": {
+    "outcome": "failed",
+    "duration_s": 2.508,
+    "message": "AssertionError: expected an error, got 202: {\"order_id\":\"b31b6ebdb67a44fe9efabea4094b60be\",\"status\":\"PENDING\",\"charge_id\":null}\nassert 202 >= 500\n +  where 202 = <Response [202 Accepted]>.status_code",
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 202,
+          "elapsed_s": 2.506,
+          "body": {
+            "order_id": "b31b6ebdb67a44fe9efabea4094b60be",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      }
+    ]
+  }
+}

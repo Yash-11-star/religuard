@@ -1,0 +1,21 @@
+{
+  "properties/test_p1_p3_latency_errors.py::test_p3_payment_down_gives_clean_503": {
+    "outcome": "failed",
+    "duration_s": 2.508,
+    "message": "AssertionError: got 202: {\"order_id\":\"447f9a633cf64437a5f127de930c1a50\",\"status\":\"PENDING\",\"charge_id\":null}\nassert 202 == 503\n +  where 202 = <Response [202 Accepted]>.status_code",
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 202,
+          "elapsed_s": 2.505,
+          "body": {
+            "order_id": "447f9a633cf64437a5f127de930c1a50",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      }
+    ]
+  }
+}
