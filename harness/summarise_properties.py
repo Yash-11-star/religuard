@@ -19,7 +19,7 @@ def short(nodeid: str) -> str:
 
 
 def prop(nodeid: str) -> str:
-    return re.search(r"test_(p\d+)_", nodeid).group(1).upper()
+    return re.match(r"test_(p\d+)_", nodeid.split("::")[-1]).group(1).upper()
 
 
 summary = {}

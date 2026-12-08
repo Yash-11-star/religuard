@@ -43,10 +43,26 @@ for line in ("properties/                           reliability property checks 
              "report/                               midpoint and final report sources\n"):
     sub("README.md", line, "")
 
-# Makefile: drop the properties target.
-sub("Makefile", " test-services properties\n", " test-services\n")
-sub("Makefile", "\nproperties: venv  ## Run the reliability property checks P1-P10 against the running stack\n"
-    "\t$(VENV)/bin/pytest -v --durations=0 --durations-min=0.1 properties\n", "")
+# Keep the regular test targets on both the historical pilot and tagged baseline.
+p = ws / "Makefile"
+s = p.read_text()
+s, count = re.subn(
+    r"^\.PHONY: [^\n]+",
+    lambda match: " ".join(
+        word for word in match[0].split() if word not in {"properties", "test-properties"}
+    ),
+    s,
+    flags=re.MULTILINE,
+)
+if count != 1:
+    sys.exit("Makefile: expected one .PHONY declaration")
+s, count = re.subn(r"^properties:.*\n(?:\t.*\n)+\n?", "", s, flags=re.MULTILINE)
+if count != 1:
+    sys.exit("Makefile: expected one properties recipe")
+s = re.sub(r"^test-properties:.*\n\n?", "", s, flags=re.MULTILINE)
+p.write_text(s)
+p = ws / "README.md"
+p.write_text(re.sub(r"^(?:make properties|python3 harness/evaluate\.py).*\n", "", p.read_text(), flags=re.MULTILINE))
 
 # CI: drop the property step and the ticket comment.
 sub(".github/workflows/ci.yml", "\n      - name: Property checks\n        run: make properties\n", "")
@@ -72,8 +88,29 @@ sub("services/payment/app.py", "Records every charge, deduplicates by Idempotenc
 sub("services/payment/app.py", "whatever the outcome. Used to count attempts (P4).", "whatever the outcome. Used to count attempts.")
 sub("services/inventory/app.py", "The admin endpoints\nlet the property checks see stock levels before and after a fault (P8).",
     "The admin endpoints\nshow stock levels and reservations.")
-sub("tests/services/test_order.py", "These cover the checkout API itself. The fault-injection reliability properties (P1-P10) live in\n"
-    "properties/ (#6-#9).\n", "These cover the checkout API itself.\n")
+p = ws / "tests/services/test_order.py"
+text = p.read_text()
+if "These cover the checkout API itself." in text:
+    sub("tests/services/test_order.py", "These cover the checkout API itself. The fault-injection reliability properties (P1-P10) live in\n"
+        "properties/ (#6-#9).\n", "These cover the checkout API itself.\n")
+else:
+    sub("tests/services/test_order.py", """
+The no-fault checkout tests moved to tests/functional/ (#5). This keeps #4's "done when" check;
+the full fault-injection properties P1-P10 live in properties/.
+""", "")
+
+p = ws / "tests/functional/test_checkout.py"
+if p.exists():
+    _, closing, body = p.read_text()[3:].partition('"""')
+    if not closing:
+        sys.exit("tests/functional/test_checkout.py: missing module docstring")
+    p.write_text('"""Functional tests for checkout."""' + body)
+
+p = ws / ".gitignore"
+p.write_text(re.sub(r"^# Built report PDFs[^\n]*\n(?:report/[^\n]*\n)+", "", p.read_text(), flags=re.MULTILINE))
+
+p = ws / "README.md"
+p.write_text(p.read_text().replace(" (what agents usually check)", ""))
 
 left = []
 for f in ws.rglob("*"):
@@ -81,4 +118,6 @@ for f in ws.rglob("*"):
         for i, line in enumerate(f.read_text(errors="ignore").splitlines(), 1):
             if re.search(r"\bP(10|[1-9])\b|propert|harness|agent|religuard/|study|experiment|course|proposal|midpoint|CS ?59300|Purdue|Yash|Vedant", line, re.I):
                 left.append(f"{f.relative_to(ws)}:{i}: {line.strip()}")
-print("\n".join(left) or "no references left")
+if left:
+    sys.exit("\n".join(left))
+print("no references left")
