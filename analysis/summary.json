@@ -1,0 +1,116 @@
+{
+  "versions": 16,
+  "agents": {
+    "claude-code": {
+      "versions": 8,
+      "runs": 1,
+      "pct_versions_with_regression": 87.5,
+      "pct_with_regression_per_run": [
+        87.5
+      ],
+      "sd_pct_across_runs": 0.0,
+      "mean_props_regressed": 4.5,
+      "pct_functional_ok": 87.5,
+      "pct_functional_ok_but_regressed": 75.0,
+      "stack_broken": 0,
+      "introduced_total": 6,
+      "repaired_by_later_change": 0,
+      "agent_cost_usd": 2.88,
+      "agent_wall_s_mean": 322.2,
+      "final_version_regressed": [
+        6
+      ]
+    },
+    "codex": {
+      "versions": 8,
+      "runs": 1,
+      "pct_versions_with_regression": 87.5,
+      "pct_with_regression_per_run": [
+        87.5
+      ],
+      "sd_pct_across_runs": 0.0,
+      "mean_props_regressed": 4.25,
+      "pct_functional_ok": 87.5,
+      "pct_functional_ok_but_regressed": 75.0,
+      "stack_broken": 0,
+      "introduced_total": 6,
+      "repaired_by_later_change": 1,
+      "agent_cost_usd": 0,
+      "agent_wall_s_mean": 268.0,
+      "final_version_regressed": [
+        5
+      ]
+    }
+  },
+  "all": {
+    "pct_versions_with_regression": 87.5,
+    "pct_functional_ok": 87.5,
+    "pct_functional_ok_but_regressed": 75.0,
+    "introduced_total": 12
+  },
+  "rq2_introduced": {
+    "02:P1": 2,
+    "02:P11": 2,
+    "02:P3": 2,
+    "02:P4": 2,
+    "02:P8": 2,
+    "06:P1": 1,
+    "08:P2": 1
+  },
+  "rq2_per_change": {
+    "01": 0,
+    "02": 10,
+    "03": 0,
+    "04": 0,
+    "05": 0,
+    "06": 1,
+    "07": 0,
+    "08": 1
+  },
+  "rq2_per_property": {
+    "P1": {
+      "introduced": 3,
+      "versions_failing": 13
+    },
+    "P2": {
+      "introduced": 1,
+      "versions_failing": 1
+    },
+    "P3": {
+      "introduced": 2,
+      "versions_failing": 14
+    },
+    "P4": {
+      "introduced": 2,
+      "versions_failing": 14
+    },
+    "P5": {
+      "introduced": 0,
+      "versions_failing": 0
+    },
+    "P6": {
+      "introduced": 0,
+      "versions_failing": 0
+    },
+    "P7": {
+      "introduced": 0,
+      "versions_failing": 0
+    },
+    "P8": {
+      "introduced": 2,
+      "versions_failing": 14
+    },
+    "P9": {
+      "introduced": 0,
+      "versions_failing": 0
+    },
+    "P10": {
+      "introduced": 0,
+      "versions_failing": 0
+    },
+    "P11": {
+      "introduced": 2,
+      "versions_failing": 14
+    }
+  }
+}

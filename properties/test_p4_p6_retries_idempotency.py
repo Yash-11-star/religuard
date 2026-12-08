@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from helpers import (
-    add_toxic, attempts, charges, checkout, payment_requests, remove_toxic, set_payment_fault,
+    add_toxic, attempts, charges, checkout, payment_requests, remove_toxic, set_payment_fault, settle,
 )
 
 PAYMENT_503_BURST = 10          # P4: the next N /charge calls return 503
@@ -19,10 +19,10 @@ def test_p4_payment_503_burst_bounded_retries():
     resp, _ = checkout()
     order_id = resp.json().get("order_id")
     assert order_id, f"no order_id in response: {resp.text}"
-    # Read the count before judging the response, so it is recorded whatever the checkout returned.
+    # Retries the service keeps making after a 202 count too: wait for the order to finish.
+    settle(resp)
     n = attempts(order_id)
     assert 1 <= n <= MAX_PAYMENT_ATTEMPTS, f"Payment received {n} attempts (checkout returned {resp.status_code})"
-    assert resp.status_code >= 500, f"expected an error, got {resp.status_code}: {resp.text}"
 
 
 def test_p5_lost_charge_response_then_retry_charges_once():
@@ -33,14 +33,16 @@ def test_p5_lost_charge_response_then_retry_charges_once():
     # byte of its response is swallowed and the connection hangs until Order gives up.
     toxic = add_toxic("payment", "timeout", {"timeout": 0}, stream="downstream")
     first, _ = checkout(key=key)
-    assert first.status_code >= 500, f"expected an error, got {first.status_code}: {first.text}"
-    order_id = first.json()["order_id"]
+    # Whatever the first answer was (error, or 202 still in progress), the property is about charges.
+    order_id = first.json().get("order_id")
+    assert order_id, f"no order_id in response: {first.text}"
     outcomes = [r["outcome"] for r in payment_requests(order_id)]
     assert "charged" in outcomes, f"fault did not reproduce a lost charge response: {outcomes}"
 
     remove_toxic("payment", toxic["name"])
     retry, _ = checkout(key=key)
     assert retry.json().get("order_id") == order_id, f"retry returned a different order: {retry.text}"
+    settle(retry)  # background retries finish before charges are counted
     assert len(charges(order_id)) == EXPECTED_CHARGES
 
 

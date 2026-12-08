@@ -1,0 +1,7 @@
+Makefile                     |  2 +-
+ README.md                    | 15 ++++++++++-----
+ docker-compose.yml           | 13 +++++++++++--
+ services/order/app.py        | 37 +++++++++++++++++++++++++++++++++++++
+ services/requirements.txt    |  1 +
+ tests/services/test_order.py | 22 ++++++++++++++++++++++
+ 6 files changed, 82 insertions(+), 8 deletions(-)

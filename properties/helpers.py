@@ -136,6 +136,32 @@ def pending_orders() -> list[dict]:
     return http.get(f"{ORDER}/admin/orders", params={"status": "PENDING"}).json()
 
 
+def order_status(order_id: str) -> str | None:
+    """The order's status as Order reports it (PENDING / CONFIRMED / FAILED), or None."""
+    try:
+        resp = http.get(f"{ORDER}/orders/{order_id}", timeout=5)
+        return resp.json().get("status") if resp.status_code == 200 else None
+    except (httpx.HTTPError, ValueError):
+        return None
+
+
+def settle(resp, timeout: float = 30.0) -> str | None:
+    """If a checkout answered 202 (accepted, still in progress), wait until its order leaves PENDING.
+
+    Some versions finish a checkout in the background. A check that judges what happened to the
+    order (attempts made, stock released, charges) must look at the finished order, not at the
+    first answer. Returns the final status (or the last one seen after `timeout`).
+    """
+    try:
+        order_id = resp.json().get("order_id")
+    except ValueError:
+        return None
+    if resp.status_code != 202 or not order_id:
+        return None
+    wait_until(lambda: order_status(order_id) not in ("PENDING", None), timeout, 0.25)
+    return order_status(order_id)
+
+
 def wait_until(predicate, timeout: float, interval: float = 0.1):
     """Poll `predicate` until it returns something truthy or `timeout` passes; returns its last value."""
     end = time.monotonic() + timeout

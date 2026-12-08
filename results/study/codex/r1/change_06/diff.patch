@@ -1,0 +1,155 @@
+diff --git a/README.md b/README.md
+index 2f15710..f47f245 100644
+--- a/README.md
++++ b/README.md
+@@ -71,12 +71,15 @@ Set `REDIS_URL` to a Redis database dedicated to Order. Order's `POST /admin/res
+ |---|---|---|
+ | POST | `/checkout` | Body `{"sku", "qty", "amount"}` with optional `customer_email`. Optional headers `X-Customer-Id` and `Idempotency-Key`. 200 `CONFIRMED`; an admitted request with a repeated key returns the same order (no second charge); 202 if payment or finalization is still in progress. Poll `GET /orders/{id}` for the outcome. 429 `checkout_rate_limit_exceeded` includes a JSON message and a `Retry-After` header in seconds |
+ | GET | `/orders/{id}` | One order |
++| GET | `/orders/{id}/history` | Status events in transition order, oldest first. Returns 404 `order_not_found` for an unknown order |
+ | GET | `/admin/orders?status=` | Orders, optionally filtered by `PENDING` / `CONFIRMED` / `FAILED` |
+-| POST | `/admin/reset` | Stop background work, delete all orders, clear the stock cache and reset checkout limits |
++| POST | `/admin/reset` | Stop background work, delete all orders and their history, clear the stock cache and reset checkout limits |
+ | GET | `/health` | 200 if its DB is reachable, else 503 |
+ 
+ Order failures use JSON `{"error": "<code>", "order_id": "...", "status": "FAILED"}`. Checkout limit responses occur before an order is created and include an `error` code without order details.
+ 
++The history endpoint returns an array of events with `old_status`, `new_status`, `reason`, and `created_at` (an ISO 8601 timestamp with a timezone). The first event for a new checkout has `old_status: null`, `new_status: "PENDING"`, and reason `checkout_created`. Confirmation records `checkout_confirmed`, and failure records the order's error code. Retries and idempotent replays that leave the status unchanged add no events. Orders created before this feature start with an empty history and record any subsequent status changes.
++
+ | Code | HTTP | When |
+ |---|---|---|
+ | `out_of_stock` / `unknown_sku` | 409 / 404 | Inventory refused, or the stock cache recorded an applicable refusal |
+diff --git a/services/order/app.py b/services/order/app.py
+index 35d8940..0e08f6c 100644
+--- a/services/order/app.py
++++ b/services/order/app.py
+@@ -98,6 +98,42 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS notified_at TIMESTAMPTZ;
+ ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_started BOOLEAN NOT NULL DEFAULT FALSE;
+ CREATE INDEX IF NOT EXISTS orders_pending_notification ON orders (created_at)
+     WHERE status = 'CONFIRMED' AND customer_email IS NOT NULL AND notified_at IS NULL;
++
++CREATE TABLE IF NOT EXISTS order_events (
++    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
++    order_id    TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
++    old_status  TEXT,
++    new_status  TEXT NOT NULL,
++    reason      TEXT NOT NULL,
++    created_at  TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
++);
++CREATE INDEX IF NOT EXISTS order_events_order_id_id ON order_events (order_id, id);
++
++CREATE OR REPLACE FUNCTION record_order_status_event() RETURNS trigger
++LANGUAGE plpgsql AS $$
++BEGIN
++    IF TG_OP = 'INSERT' THEN
++        INSERT INTO order_events (order_id, old_status, new_status, reason)
++        VALUES (NEW.id, NULL, NEW.status, 'checkout_created');
++    ELSIF OLD.status IS DISTINCT FROM NEW.status THEN
++        INSERT INTO order_events (order_id, old_status, new_status, reason)
++        VALUES (
++            NEW.id, OLD.status, NEW.status,
++            CASE NEW.status
++                WHEN 'CONFIRMED' THEN 'checkout_confirmed'
++                WHEN 'FAILED' THEN COALESCE(NEW.error, 'internal_error')
++                ELSE 'status_changed'
++            END
++        );
++    END IF;
++    RETURN NEW;
++END;
++$$;
++
++-- Keep status writes and their history atomic, including late writes and retries.
++CREATE OR REPLACE TRIGGER orders_status_history
++AFTER INSERT OR UPDATE OF status ON orders
++FOR EACH ROW EXECUTE FUNCTION record_order_status_event();
+ """
+ 
+ # order_id -> background task processing payment or settling the order. One uvicorn worker.
+@@ -553,6 +589,25 @@ async def get_order(order_id: str):
+     return order_body(row)
+ 
+ 
++@app.get("/orders/{order_id}/history")
++async def get_order_history(order_id: str):
++    try:
++        rows = await db(
++            "fetch",
++            """SELECT events.old_status, events.new_status, events.reason, events.created_at
++               FROM orders
++               LEFT JOIN order_events AS events ON events.order_id = orders.id
++               WHERE orders.id = $1
++               ORDER BY events.id""",
++            order_id,
++        )
++    except CheckoutFailed as exc:
++        return failure(order_id, exc.code)
++    if not rows:
++        return JSONResponse({"error": "order_not_found"}, status_code=404)
++    return [dict(row) for row in rows if row["new_status"] is not None]
++
++
+ @app.get("/health")
+ async def health():
+     try:
+@@ -584,6 +639,6 @@ async def reset():
+     if db_stragglers:
+         await asyncio.wait(set(db_stragglers), timeout=10)
+     async with app.state.notification_lock:
+-        await db("execute", "TRUNCATE orders", timeout=5)
++        await db("execute", "TRUNCATE orders, order_events", timeout=5)
+     await redis_operation(app.state.redis.flushdb())
+     return {"status": "reset"}
+diff --git a/tests/services/test_order.py b/tests/services/test_order.py
+index 656cd06..728d7ff 100644
+--- a/tests/services/test_order.py
++++ b/tests/services/test_order.py
+@@ -6,6 +6,7 @@ import os
+ import time
+ import uuid
+ from concurrent.futures import ThreadPoolExecutor
++from datetime import datetime
+ 
+ import httpx
+ import pytest
+@@ -27,6 +28,40 @@ def client():
+         c.post(f"{TOXIPROXY}/reset")
+ 
+ 
++@pytest.mark.parametrize(("sku", "http_status", "final_status", "reason"), [
++    ("SKU-1", 200, "CONFIRMED", "checkout_confirmed"),
++    ("SKU-3", 409, "FAILED", "out_of_stock"),
++])
++def test_order_history_records_creation_and_final_status(client, sku, http_status, final_status, reason):
++    body = {"sku": sku, "qty": 1, "amount": "10.00"}
++    headers = {"Idempotency-Key": uuid.uuid4().hex}
++    checkout = client.post(f"{ORDER}/checkout", json=body, headers=headers)
++    expected_statuses = (http_status, 202) if final_status == "CONFIRMED" else (http_status,)
++    assert checkout.status_code in expected_statuses, checkout.text
++    order_id = checkout.json()["order_id"]
++    assert wait_for_order(client, order_id)["status"] == final_status
++    url = f"{ORDER}/orders/{order_id}/history"
++
++    events = client.get(url).raise_for_status().json()
++    assert [(event["old_status"], event["new_status"], event["reason"]) for event in events] == [
++        (None, "PENDING", "checkout_created"),
++        ("PENDING", final_status, reason),
++    ]
++    timestamps = [datetime.fromisoformat(event["created_at"]) for event in events]
++    assert all(timestamp.utcoffset() is not None for timestamp in timestamps)
++    assert timestamps == sorted(timestamps)
++
++    replay = client.post(f"{ORDER}/checkout", json=body, headers=headers)
++    assert replay.status_code == http_status
++    assert replay.json()["order_id"] == order_id
++    assert client.get(url).raise_for_status().json() == events
++
++    client.post(f"{ORDER}/admin/reset").raise_for_status()
++    missing = client.get(url)
++    assert missing.status_code == 404
++    assert missing.json() == {"error": "order_not_found"}
++
++
+ def test_slow_payment_still_answers_within_3s_and_replays_charge(client):
+     client.post(
+         f"{TOXIPROXY}/proxies/payment/toxics",

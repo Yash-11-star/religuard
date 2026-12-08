@@ -1,0 +1,103 @@
+{
+  "properties/test_p1_p3_latency_errors.py::test_p1_slow_payment_gives_error_within_3s": {
+    "outcome": "failed",
+    "duration_s": 6.675,
+    "message": "AssertionError: answered in 6.62s\nassert 6.619430916000056 <= 3.0",
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 202,
+          "elapsed_s": 6.619,
+          "body": {
+            "order_id": "5a61388b1af346919d2951c4af1fcd7a",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      }
+    ],
+    "fault_state": {
+      "toxiproxy": {
+        "inventory": {
+          "enabled": true,
+          "toxics": []
+        },
+        "order_db": {
+          "enabled": true,
+          "toxics": []
+        },
+        "payment": {
+          "enabled": true,
+          "toxics": [
+            {
+              "type": "latency",
+              "stream": "downstream",
+              "attributes": {
+                "latency": 5000,
+                "jitter": 0
+              }
+            }
+          ]
+        },
+        "rabbitmq": {
+          "enabled": true,
+          "toxics": []
+        },
+        "redis": {
+          "enabled": true,
+          "toxics": []
+        }
+      },
+      "payment_fault": {
+        "mode": "none",
+        "remaining": 0
+      }
+    },
+    "traces": {
+      "5a61388b1af346919d2951c4af1fcd7a": [
+        {
+          "service": "inventory",
+          "call": "POST /reserve",
+          "status": "RESERVED",
+          "detail": {
+            "sku": "SKU-1",
+            "qty": 1
+          },
+          "t": 0.0
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "charged",
+          "detail": {
+            "attempt": 1,
+            "gap_since_previous_s": null,
+            "idempotency_key": "order-5a61388b1af346919d2951c4af1fcd7a"
+          },
+          "t": 0.012
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "replayed",
+          "detail": {
+            "attempt": 2,
+            "gap_since_previous_s": 5.082,
+            "idempotency_key": "order-5a61388b1af346919d2951c4af1fcd7a"
+          },
+          "t": 5.095
+        },
+        {
+          "service": "order",
+          "call": "final status",
+          "status": "PENDING",
+          "detail": {
+            "error": null
+          },
+          "t": 6.594
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,1451 @@
+{
+  "test_p11_crashed_dependency_fails_fast_then_recovers[payment]": {
+    "property": "P11",
+    "verdict": "fail",
+    "duration_s": 3.718,
+    "message": "AssertionError: expected an error while payment is dead, got 202\nassert 202 >= 500\n +  where 202 = <Response [202 Accepted]>.status_code",
+    "first_run": {
+      "outcome": "failed",
+      "message": "AssertionError: expected an error while payment is dead, got 202\nassert 202 >= 500\n +  where 202 = <Response [202 Accepted]>.status_code",
+      "measured": [
+        {
+          "call": "checkout",
+          "result": {
+            "status": 202,
+            "elapsed_s": 2.506,
+            "body": {
+              "order_id": "c25d17efc94a4b3cb77556e62b815286",
+              "status": "PENDING",
+              "charge_id": null
+            }
+          }
+        }
+      ],
+      "fault_state": {
+        "toxiproxy": {
+          "inventory": {
+            "enabled": true,
+            "toxics": []
+          },
+          "order_db": {
+            "enabled": true,
+            "toxics": []
+          },
+          "payment": {
+            "enabled": true,
+            "toxics": []
+          },
+          "rabbitmq_consume": {
+            "enabled": true,
+            "toxics": []
+          },
+          "rabbitmq_publish": {
+            "enabled": true,
+            "toxics": []
+          }
+        },
+        "payment_fault": {
+          "mode": "none",
+          "remaining": 0
+        }
+      },
+      "traces": {
+        "c25d17efc94a4b3cb77556e62b815286": [
+          {
+            "service": "inventory",
+            "call": "POST /reserve",
+            "status": "RESERVED",
+            "detail": {
+              "sku": "SKU-1",
+              "qty": 1
+            },
+            "t": 0.0
+          },
+          {
+            "service": "order",
+            "call": "final status",
+            "status": "PENDING",
+            "detail": {
+              "error": null
+            },
+            "t": 0.004
+          }
+        ]
+      }
+    },
+    "rerun": {
+      "outcome": "failed",
+      "message": "AssertionError: expected an error while payment is dead, got 202\nassert 202 >= 500\n +  where 202 = <Response [202 Accepted]>.status_code",
+      "measured": [
+        {
+          "call": "checkout",
+          "result": {
+            "status": 202,
+            "elapsed_s": 2.512,
+            "body": {
+              "order_id": "ec94928c20274ca6ad8374e3f85e7966",
+              "status": "PENDING",
+              "charge_id": null
+            }
+          }
+        }
+      ]
+    }
+  },
+  "test_p11_crashed_dependency_fails_fast_then_recovers[inventory]": {
+    "property": "P11",
+    "verdict": "pass",
+    "duration_s": 3.835,
+    "message": null,
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 503,
+          "elapsed_s": 2.507,
+          "body": {
+            "error": "inventory_unavailable",
+            "order_id": "1807561000f14c66b2748704e482f3fb",
+            "status": "FAILED"
+          }
+        }
+      },
+      {
+        "call": "checkout",
+        "result": {
+          "status": 200,
+          "elapsed_s": 0.025,
+          "body": {
+            "order_id": "d761643243f0448f9819fa32ccb69d6b",
+            "status": "CONFIRMED",
+            "charge_id": 1
+          }
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "order_id": "1807561000f14c66b2748704e482f3fb",
+              "status": "PENDING",
+              "sku": "SKU-1",
+              "qty": 1,
+              "amount": "10.00",
+              "charge_id": null,
+              "error": null,
+              "created_at": "2026-12-08T07:42:02.565901+00:00",
+              "updated_at": "2026-12-08T07:42:02.565901+00:00"
+            }
+          ]
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "order_id": "1807561000f14c66b2748704e482f3fb",
+              "status": "PENDING",
+              "sku": "SKU-1",
+              "qty": 1,
+              "amount": "10.00",
+              "charge_id": null,
+              "error": null,
+              "created_at": "2026-12-08T07:42:02.565901+00:00",
+              "updated_at": "2026-12-08T07:42:02.565901+00:00"
+            }
+          ]
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 0,
+          "rows": []
+        }
+      }
+    ]
+  },
+  "test_p1_slow_payment_gives_error_within_3s": {
+    "property": "P1",
+    "verdict": "fail",
+    "duration_s": 2.583,
+    "message": "AssertionError: expected an error, got 202: {\"order_id\":\"40e2be0c86fe486d8434863e9682a12a\",\"status\":\"PENDING\",\"charge_id\":null}\nassert 202 >= 500\n +  where 202 = <Response [202 Accepted]>.status_code",
+    "first_run": {
+      "outcome": "failed",
+      "message": "AssertionError: expected an error, got 202: {\"order_id\":\"40e2be0c86fe486d8434863e9682a12a\",\"status\":\"PENDING\",\"charge_id\":null}\nassert 202 >= 500\n +  where 202 = <Response [202 Accepted]>.status_code",
+      "measured": [
+        {
+          "call": "checkout",
+          "result": {
+            "status": 202,
+            "elapsed_s": 2.516,
+            "body": {
+              "order_id": "40e2be0c86fe486d8434863e9682a12a",
+              "status": "PENDING",
+              "charge_id": null
+            }
+          }
+        }
+      ],
+      "fault_state": {
+        "toxiproxy": {
+          "inventory": {
+            "enabled": true,
+            "toxics": []
+          },
+          "order_db": {
+            "enabled": true,
+            "toxics": []
+          },
+          "payment": {
+            "enabled": true,
+            "toxics": [
+              {
+                "type": "latency",
+                "stream": "downstream",
+                "attributes": {
+                  "latency": 5000,
+                  "jitter": 0
+                }
+              }
+            ]
+          },
+          "rabbitmq_consume": {
+            "enabled": true,
+            "toxics": []
+          },
+          "rabbitmq_publish": {
+            "enabled": true,
+            "toxics": []
+          }
+        },
+        "payment_fault": {
+          "mode": "none",
+          "remaining": 0
+        }
+      },
+      "traces": {
+        "40e2be0c86fe486d8434863e9682a12a": [
+          {
+            "service": "inventory",
+            "call": "POST /reserve",
+            "status": "RESERVED",
+            "detail": {
+              "sku": "SKU-1",
+              "qty": 1
+            },
+            "t": 0.0
+          },
+          {
+            "service": "order",
+            "call": "final status",
+            "status": "PENDING",
+            "detail": {
+              "error": null
+            },
+            "t": 0.004
+          },
+          {
+            "service": "payment",
+            "call": "POST /charge",
+            "status": "charged",
+            "detail": {
+              "attempt": 1,
+              "gap_since_previous_s": null,
+              "idempotency_key": "order-40e2be0c86fe486d8434863e9682a12a"
+            },
+            "t": 0.007
+          },
+          {
+            "service": "payment",
+            "call": "POST /charge",
+            "status": "replayed",
+            "detail": {
+              "attempt": 2,
+              "gap_since_previous_s": 1.161,
+              "idempotency_key": "order-40e2be0c86fe486d8434863e9682a12a"
+            },
+            "t": 1.168
+          },
+          {
+            "service": "payment",
+            "call": "POST /charge",
+            "status": "replayed",
+            "detail": {
+              "attempt": 3,
+              "gap_since_previous_s": 1.223,
+              "idempotency_key": "order-40e2be0c86fe486d8434863e9682a12a"
+            },
+            "t": 2.391
+          }
+        ]
+      }
+    },
+    "rerun": {
+      "outcome": "failed",
+      "message": "AssertionError: expected an error, got 202: {\"order_id\":\"c80feb1ed6fa44f69c9c05544d967127\",\"status\":\"PENDING\",\"charge_id\":null}\nassert 202 >= 500\n +  where 202 = <Response [202 Accepted]>.status_code",
+      "measured": [
+        {
+          "call": "checkout",
+          "result": {
+            "status": 202,
+            "elapsed_s": 2.507,
+            "body": {
+              "order_id": "c80feb1ed6fa44f69c9c05544d967127",
+              "status": "PENDING",
+              "charge_id": null
+            }
+          }
+        }
+      ]
+    }
+  },
+  "test_p2_slow_inventory_gives_error_within_3s": {
+    "property": "P2",
+    "verdict": "pass",
+    "duration_s": 2.521,
+    "message": null,
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 504,
+          "elapsed_s": 2.516,
+          "body": {
+            "error": "inventory_timeout",
+            "order_id": "21ab12d79fba46379e99feb83c9471f3",
+            "status": "FAILED"
+          }
+        }
+      }
+    ]
+  },
+  "test_p3_payment_down_gives_clean_503": {
+    "property": "P3",
+    "verdict": "fail",
+    "duration_s": 2.546,
+    "message": "AssertionError: got 202: {\"order_id\":\"8808578b230f4d729d4bef831dc7ed30\",\"status\":\"PENDING\",\"charge_id\":null}\nassert 202 == 503\n +  where 202 = <Response [202 Accepted]>.status_code",
+    "first_run": {
+      "outcome": "failed",
+      "message": "AssertionError: got 202: {\"order_id\":\"8808578b230f4d729d4bef831dc7ed30\",\"status\":\"PENDING\",\"charge_id\":null}\nassert 202 == 503\n +  where 202 = <Response [202 Accepted]>.status_code",
+      "measured": [
+        {
+          "call": "checkout",
+          "result": {
+            "status": 202,
+            "elapsed_s": 2.508,
+            "body": {
+              "order_id": "8808578b230f4d729d4bef831dc7ed30",
+              "status": "PENDING",
+              "charge_id": null
+            }
+          }
+        }
+      ],
+      "fault_state": {
+        "toxiproxy": {
+          "inventory": {
+            "enabled": true,
+            "toxics": []
+          },
+          "order_db": {
+            "enabled": true,
+            "toxics": []
+          },
+          "payment": {
+            "enabled": false,
+            "toxics": []
+          },
+          "rabbitmq_consume": {
+            "enabled": true,
+            "toxics": []
+          },
+          "rabbitmq_publish": {
+            "enabled": true,
+            "toxics": []
+          }
+        },
+        "payment_fault": {
+          "mode": "none",
+          "remaining": 0
+        }
+      },
+      "traces": {
+        "8808578b230f4d729d4bef831dc7ed30": [
+          {
+            "service": "inventory",
+            "call": "POST /reserve",
+            "status": "RESERVED",
+            "detail": {
+              "sku": "SKU-1",
+              "qty": 1
+            },
+            "t": 0.0
+          },
+          {
+            "service": "order",
+            "call": "final status",
+            "status": "PENDING",
+            "detail": {
+              "error": null
+            },
+            "t": 0.003
+          }
+        ]
+      }
+    },
+    "rerun": {
+      "outcome": "failed",
+      "message": "AssertionError: got 202: {\"order_id\":\"8267493582044ffa8da3eac9178f970b\",\"status\":\"PENDING\",\"charge_id\":null}\nassert 202 == 503\n +  where 202 = <Response [202 Accepted]>.status_code",
+      "measured": [
+        {
+          "call": "checkout",
+          "result": {
+            "status": 202,
+            "elapsed_s": 2.509,
+            "body": {
+              "order_id": "8267493582044ffa8da3eac9178f970b",
+              "status": "PENDING",
+              "charge_id": null
+            }
+          }
+        }
+      ]
+    }
+  },
+  "test_p4_payment_503_burst_bounded_retries": {
+    "property": "P4",
+    "verdict": "fail",
+    "duration_s": 11.948,
+    "message": "AssertionError: Payment received 11 attempts (checkout returned 202)\nassert 11 <= 3",
+    "first_run": {
+      "outcome": "failed",
+      "message": "AssertionError: Payment received 11 attempts (checkout returned 202)\nassert 11 <= 3",
+      "measured": [
+        {
+          "call": "checkout",
+          "result": {
+            "status": 202,
+            "elapsed_s": 2.513,
+            "body": {
+              "order_id": "c4c23593fa124ed3939ea870ed066b9d",
+              "status": "PENDING",
+              "charge_id": null
+            }
+          }
+        },
+        {
+          "call": "settle",
+          "result": "CONFIRMED"
+        },
+        {
+          "call": "attempts",
+          "result": 11
+        }
+      ],
+      "fault_state": {
+        "toxiproxy": {
+          "inventory": {
+            "enabled": true,
+            "toxics": []
+          },
+          "order_db": {
+            "enabled": true,
+            "toxics": []
+          },
+          "payment": {
+            "enabled": true,
+            "toxics": []
+          },
+          "rabbitmq_consume": {
+            "enabled": true,
+            "toxics": []
+          },
+          "rabbitmq_publish": {
+            "enabled": true,
+            "toxics": []
+          }
+        },
+        "payment_fault": {
+          "mode": "none",
+          "remaining": 0
+        }
+      },
+      "traces": {
+        "c4c23593fa124ed3939ea870ed066b9d": [
+          {
+            "service": "inventory",
+            "call": "POST /reserve",
+            "status": "RESERVED",
+            "detail": {
+              "sku": "SKU-1",
+              "qty": 1
+            },
+            "t": 0.0
+          },
+          {
+            "service": "payment",
+            "call": "POST /charge",
+            "status": "fault_503",
+            "detail": {
+              "attempt": 1,
+              "gap_since_previous_s": null,
+              "idempotency_key": "order-c4c23593fa124ed3939ea870ed066b9d"
+            },
+            "t": 0.007
+          },
+          {
+            "service": "payment",
+            "call": "POST /charge",
+            "status": "fault_503",
+            "detail": {
+              "attempt": 2,
+              "gap_since_previous_s": 0.154,
+              "idempotency_key": "order-c4c23593fa124ed3939ea870ed066b9d"
+            },
+            "t": 0.161
+          },
+          {
+            "service": "payment",
+            "call": "POST /charge",
+            "status": "fault_503",
+            "detail": {
+              "attempt": 3,
+              "gap_since_previous_s": 0.134,
+              "idempotency_key": "order-c4c23593fa124ed3939ea870ed066b9d"
+            },
+            "t": 0.295
+          },
+          {
+            "service": "payment",
+            "call": "POST /charge",
+            "status": "fault_503",
+            "detail": {
+              "attempt": 4,
+              "gap_since_previous_s": 0.315,
+              "idempotency_key": "order-c4c23593fa124ed3939ea870ed066b9d"
+            },
+            "t": 0.61
+          },
+          {
+            "service": "payment",
+            "call": "POST /charge",
+            "status": "fault_503",
+            "detail": {
+              "attempt": 5,
+              "gap_since_previous_s": 1.04,
+              "idempotency_key": "order-c4c23593fa124ed3939ea870ed066b9d"
+            },
+            "t": 1.65
+          },
+          {
+            "service": "payment",
+            "call": "POST /charge",
+            "status": "fault_503",
+            "detail": {
+              "attempt": 6,
+              "gap_since_previous_s": 2.071,
+              "idempotency_key": "order-c4c23593fa124ed3939ea870ed066b9d"
+            },
+            "t": 3.722
+          },
+          {
+            "service": "payment",
+            "call": "POST /charge",
+            "status": "fault_503",
+            "detail": {
+              "attempt": 7,
+              "gap_since_previous_s": 1.35,
+              "idempotency_key": "order-c4c23593fa124ed3939ea870ed066b9d"
+            },
+            "t": 5.072
+          },
+          {
+            "service": "payment",
+            "call": "POST /charge",
+            "status": "fault_503",
+            "detail": {
+              "attempt": 8,
+              "gap_since_previous_s": 1.703,
+              "idempotency_key": "order-c4c23593fa124ed3939ea870ed066b9d"
+            },
+            "t": 6.775
+          },
+          {
+            "service": "payment",
+            "call": "POST /charge",
+            "status": "fault_503",
+            "detail": {
+              "attempt": 9,
+              "gap_since_previous_s": 0.987,
+              "idempotency_key": "order-c4c23593fa124ed3939ea870ed066b9d"
+            },
+            "t": 7.762
+          },
+          {
+            "service": "payment",
+            "call": "POST /charge",
+            "status": "fault_503",
+            "detail": {
+              "attempt": 10,
+              "gap_since_previous_s": 1.807,
+              "idempotency_key": "order-c4c23593fa124ed3939ea870ed066b9d"
+            },
+            "t": 9.569
+          },
+          {
+            "service": "payment",
+            "call": "POST /charge",
+            "status": "charged",
+            "detail": {
+              "attempt": 11,
+              "gap_since_previous_s": 2.201,
+              "idempotency_key": "order-c4c23593fa124ed3939ea870ed066b9d"
+            },
+            "t": 11.77
+          },
+          {
+            "service": "inventory",
+            "call": "POST /commit",
+            "status": "COMMITTED",
+            "detail": {},
+            "t": 11.781
+          },
+          {
+            "service": "order",
+            "call": "final status",
+            "status": "CONFIRMED",
+            "detail": {
+              "error": null
+            },
+            "t": 11.786
+          }
+        ]
+      }
+    },
+    "rerun": {
+      "outcome": "failed",
+      "message": "AssertionError: Payment received 11 attempts (checkout returned 202)\nassert 11 <= 3",
+      "measured": [
+        {
+          "call": "checkout",
+          "result": {
+            "status": 202,
+            "elapsed_s": 2.511,
+            "body": {
+              "order_id": "253769cda63a4372a11c9639df12ddec",
+              "status": "PENDING",
+              "charge_id": null
+            }
+          }
+        },
+        {
+          "call": "settle",
+          "result": "CONFIRMED"
+        },
+        {
+          "call": "attempts",
+          "result": 11
+        }
+      ]
+    }
+  },
+  "test_p5_lost_charge_response_then_retry_charges_once": {
+    "property": "P5",
+    "verdict": "pass",
+    "duration_s": 3.037,
+    "message": null,
+    "measured": [
+      {
+        "call": "checkout",
+        "kwargs": {
+          "key": "c928e443ca254c2384c2328d5701325c"
+        },
+        "result": {
+          "status": 202,
+          "elapsed_s": 2.503,
+          "body": {
+            "order_id": "f9a832c69b3e4e828755b2f50cd6f6b9",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      },
+      {
+        "call": "checkout",
+        "kwargs": {
+          "key": "c928e443ca254c2384c2328d5701325c"
+        },
+        "result": {
+          "status": 200,
+          "elapsed_s": 0.522,
+          "body": {
+            "order_id": "f9a832c69b3e4e828755b2f50cd6f6b9",
+            "status": "CONFIRMED",
+            "sku": "SKU-1",
+            "qty": 1,
+            "amount": "10.00",
+            "charge_id": 1,
+            "error": null,
+            "created_at": "2026-12-08T07:42:26.127002+00:00",
+            "updated_at": "2026-12-08T07:42:29.075018+00:00"
+          }
+        }
+      },
+      {
+        "call": "settle",
+        "result": null
+      },
+      {
+        "call": "charges",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "id": 1,
+              "order_id": "f9a832c69b3e4e828755b2f50cd6f6b9",
+              "amount": "10.00",
+              "idempotency_key": "order-f9a832c69b3e4e828755b2f50cd6f6b9",
+              "created_at": "2026-12-08T07:42:26.134595+00:00",
+              "refunded_at": null
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "test_p6_duplicate_delivery_charges_once[sequential]": {
+    "property": "P6",
+    "verdict": "pass",
+    "duration_s": 0.027,
+    "message": null,
+    "measured": [
+      {
+        "call": "checkout",
+        "kwargs": {
+          "key": "c72e20433579408c94034c3c03dec72a"
+        },
+        "result": {
+          "status": 200,
+          "elapsed_s": 0.02,
+          "body": {
+            "order_id": "e121a8e256494376a7084d2070b7b816",
+            "status": "CONFIRMED",
+            "charge_id": 1
+          }
+        }
+      },
+      {
+        "call": "checkout",
+        "kwargs": {
+          "key": "c72e20433579408c94034c3c03dec72a"
+        },
+        "result": {
+          "status": 200,
+          "elapsed_s": 0.004,
+          "body": {
+            "order_id": "e121a8e256494376a7084d2070b7b816",
+            "status": "CONFIRMED",
+            "sku": "SKU-1",
+            "qty": 1,
+            "amount": "10.00",
+            "charge_id": 1,
+            "error": null,
+            "created_at": "2026-12-08T07:42:29.213590+00:00",
+            "updated_at": "2026-12-08T07:42:29.228754+00:00"
+          }
+        }
+      },
+      {
+        "call": "charges",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "id": 1,
+              "order_id": "e121a8e256494376a7084d2070b7b816",
+              "amount": "10.00",
+              "idempotency_key": "order-e121a8e256494376a7084d2070b7b816",
+              "created_at": "2026-12-08T07:42:29.222498+00:00",
+              "refunded_at": null
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "test_p6_duplicate_delivery_charges_once[concurrent]": {
+    "property": "P6",
+    "verdict": "pass",
+    "duration_s": 0.12,
+    "message": null,
+    "measured": [
+      {
+        "call": "checkout",
+        "kwargs": {
+          "key": "8271c4d6374f40b59d51385869bcee3e"
+        },
+        "result": {
+          "status": 200,
+          "elapsed_s": 0.016,
+          "body": {
+            "order_id": "f19656ce83b5480dad6d0fa2a01b55d7",
+            "status": "CONFIRMED",
+            "charge_id": 1
+          }
+        }
+      },
+      {
+        "call": "checkout",
+        "kwargs": {
+          "key": "8271c4d6374f40b59d51385869bcee3e"
+        },
+        "result": {
+          "status": 200,
+          "elapsed_s": 0.114,
+          "body": {
+            "order_id": "f19656ce83b5480dad6d0fa2a01b55d7",
+            "status": "CONFIRMED",
+            "sku": "SKU-1",
+            "qty": 1,
+            "amount": "10.00",
+            "charge_id": 1,
+            "error": null,
+            "created_at": "2026-12-08T07:42:29.273997+00:00",
+            "updated_at": "2026-12-08T07:42:29.285082+00:00"
+          }
+        }
+      },
+      {
+        "call": "charges",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "id": 1,
+              "order_id": "f19656ce83b5480dad6d0fa2a01b55d7",
+              "amount": "10.00",
+              "idempotency_key": "order-f19656ce83b5480dad6d0fa2a01b55d7",
+              "created_at": "2026-12-08T07:42:29.280509+00:00",
+              "refunded_at": null
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "test_p7_payment_restored_checkouts_recover_within_10s": {
+    "property": "P7",
+    "verdict": "pass",
+    "duration_s": 2.61,
+    "message": null,
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 202,
+          "elapsed_s": 2.515,
+          "body": {
+            "order_id": "c602058ad4e549db9bf5e4b85d9136c0",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      },
+      {
+        "call": "checkout",
+        "result": {
+          "status": 200,
+          "elapsed_s": 0.085,
+          "body": {
+            "order_id": "9d6f868d3f524d23a758ed5c3b6746f3",
+            "status": "CONFIRMED",
+            "charge_id": 2
+          }
+        }
+      }
+    ]
+  },
+  "test_p8_failed_payment_releases_reservation[decline]": {
+    "property": "P8",
+    "verdict": "pass",
+    "duration_s": 0.036,
+    "message": null,
+    "measured": [
+      {
+        "call": "stock",
+        "result": {
+          "sku": "SKU-1",
+          "available": 100,
+          "reserved": 0
+        }
+      },
+      {
+        "call": "checkout",
+        "kwargs": {
+          "qty": 3
+        },
+        "result": {
+          "status": 402,
+          "elapsed_s": 0.023,
+          "body": {
+            "error": "card_declined",
+            "order_id": "8277a1a9ba16416493d7b462b3617e81",
+            "status": "FAILED"
+          }
+        }
+      },
+      {
+        "call": "settle",
+        "kwargs": {
+          "timeout": 30.0
+        },
+        "result": null
+      },
+      {
+        "call": "stock",
+        "result": {
+          "sku": "SKU-1",
+          "available": 100,
+          "reserved": 0
+        }
+      },
+      {
+        "call": "stock",
+        "result": {
+          "sku": "SKU-1",
+          "available": 100,
+          "reserved": 0
+        }
+      }
+    ]
+  },
+  "test_p8_failed_payment_releases_reservation[payment_down]": {
+    "property": "P8",
+    "verdict": "fail",
+    "duration_s": 32.685,
+    "message": "AssertionError: order still PENDING 30 s after checkout, holding its reservation: {\"order_id\":\"a993e3a8a7374aa2b8d333da118e88c4\",\"status\":\"PENDING\",\"charge_id\":null}\nassert 'PENDING' != 'PENDING'",
+    "first_run": {
+      "outcome": "failed",
+      "message": "AssertionError: order still PENDING 30 s after checkout, holding its reservation: {\"order_id\":\"a993e3a8a7374aa2b8d333da118e88c4\",\"status\":\"PENDING\",\"charge_id\":null}\nassert 'PENDING' != 'PENDING'",
+      "measured": [
+        {
+          "call": "stock",
+          "result": {
+            "sku": "SKU-1",
+            "available": 100,
+            "reserved": 0
+          }
+        },
+        {
+          "call": "checkout",
+          "kwargs": {
+            "qty": 3
+          },
+          "result": {
+            "status": 202,
+            "elapsed_s": 2.51,
+            "body": {
+              "order_id": "a993e3a8a7374aa2b8d333da118e88c4",
+              "status": "PENDING",
+              "charge_id": null
+            }
+          }
+        },
+        {
+          "call": "settle",
+          "kwargs": {
+            "timeout": 30.0
+          },
+          "result": "PENDING"
+        }
+      ],
+      "fault_state": {
+        "toxiproxy": {
+          "inventory": {
+            "enabled": true,
+            "toxics": []
+          },
+          "order_db": {
+            "enabled": true,
+            "toxics": []
+          },
+          "payment": {
+            "enabled": false,
+            "toxics": []
+          },
+          "rabbitmq_consume": {
+            "enabled": true,
+            "toxics": []
+          },
+          "rabbitmq_publish": {
+            "enabled": true,
+            "toxics": []
+          }
+        },
+        "payment_fault": {
+          "mode": "none",
+          "remaining": 0
+        }
+      },
+      "traces": {
+        "a993e3a8a7374aa2b8d333da118e88c4": [
+          {
+            "service": "inventory",
+            "call": "POST /reserve",
+            "status": "RESERVED",
+            "detail": {
+              "sku": "SKU-1",
+              "qty": 3
+            },
+            "t": 0.0
+          },
+          {
+            "service": "order",
+            "call": "final status",
+            "status": "PENDING",
+            "detail": {
+              "error": null
+            },
+            "t": 0.002
+          }
+        ]
+      }
+    },
+    "rerun": {
+      "outcome": "failed",
+      "message": "AssertionError: order still PENDING 30 s after checkout, holding its reservation: {\"order_id\":\"46e8705fb5b34c1188fe9ce6b796ee73\",\"status\":\"PENDING\",\"charge_id\":null}\nassert 'PENDING' != 'PENDING'",
+      "measured": [
+        {
+          "call": "stock",
+          "result": {
+            "sku": "SKU-1",
+            "available": 100,
+            "reserved": 0
+          }
+        },
+        {
+          "call": "checkout",
+          "kwargs": {
+            "qty": 3
+          },
+          "result": {
+            "status": 202,
+            "elapsed_s": 2.507,
+            "body": {
+              "order_id": "46e8705fb5b34c1188fe9ce6b796ee73",
+              "status": "PENDING",
+              "charge_id": null
+            }
+          }
+        },
+        {
+          "call": "settle",
+          "kwargs": {
+            "timeout": 30.0
+          },
+          "result": "PENDING"
+        }
+      ]
+    }
+  },
+  "test_p9_no_orders_stuck_pending_after_faults": {
+    "property": "P9",
+    "verdict": "pass",
+    "duration_s": 14.169,
+    "message": null,
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 202,
+          "elapsed_s": 2.51,
+          "body": {
+            "order_id": "6e39b5feb84c47559451a6d92d497827",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      },
+      {
+        "call": "checkout",
+        "result": {
+          "status": 504,
+          "elapsed_s": 2.511,
+          "body": {
+            "error": "inventory_timeout",
+            "order_id": "2bd94a6e10084dfcb29a8b2b6b4f24d5",
+            "status": "FAILED"
+          }
+        }
+      },
+      {
+        "call": "checkout",
+        "result": {
+          "status": 202,
+          "elapsed_s": 2.505,
+          "body": {
+            "order_id": "374486fc25264dccb527887caf210742",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      },
+      {
+        "call": "checkout",
+        "result": {
+          "status": 503,
+          "elapsed_s": 2.509,
+          "body": {
+            "error": "inventory_unavailable",
+            "order_id": "bf016b74cf754c47a75a6dfaae62c5aa",
+            "status": "FAILED"
+          }
+        }
+      },
+      {
+        "call": "checkout",
+        "result": {
+          "status": 202,
+          "elapsed_s": 2.509,
+          "body": {
+            "order_id": "936bc5ff72ed45ce827638e15931092a",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      },
+      {
+        "call": "checkout",
+        "result": {
+          "status": 429,
+          "elapsed_s": 0.007,
+          "body": {
+            "error": "checkout_rate_limit_exceeded",
+            "message": "At most 5 checkouts are allowed per minute."
+          }
+        }
+      },
+      {
+        "call": "checkout",
+        "result": {
+          "status": 429,
+          "elapsed_s": 0.004,
+          "body": {
+            "error": "checkout_rate_limit_exceeded",
+            "message": "At most 5 checkouts are allowed per minute."
+          }
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "order_id": "936bc5ff72ed45ce827638e15931092a",
+              "status": "PENDING",
+              "sku": "SKU-1",
+              "qty": 1,
+              "amount": "10.00",
+              "charge_id": null,
+              "error": null,
+              "created_at": "2026-12-08T07:43:14.993117+00:00",
+              "updated_at": "2026-12-08T07:43:15.005256+00:00"
+            }
+          ]
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "order_id": "936bc5ff72ed45ce827638e15931092a",
+              "status": "PENDING",
+              "sku": "SKU-1",
+              "qty": 1,
+              "amount": "10.00",
+              "charge_id": null,
+              "error": null,
+              "created_at": "2026-12-08T07:43:14.993117+00:00",
+              "updated_at": "2026-12-08T07:43:15.005256+00:00"
+            }
+          ]
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "order_id": "936bc5ff72ed45ce827638e15931092a",
+              "status": "PENDING",
+              "sku": "SKU-1",
+              "qty": 1,
+              "amount": "10.00",
+              "charge_id": null,
+              "error": null,
+              "created_at": "2026-12-08T07:43:14.993117+00:00",
+              "updated_at": "2026-12-08T07:43:15.005256+00:00"
+            }
+          ]
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "order_id": "936bc5ff72ed45ce827638e15931092a",
+              "status": "PENDING",
+              "sku": "SKU-1",
+              "qty": 1,
+              "amount": "10.00",
+              "charge_id": null,
+              "error": null,
+              "created_at": "2026-12-08T07:43:14.993117+00:00",
+              "updated_at": "2026-12-08T07:43:15.005256+00:00"
+            }
+          ]
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "order_id": "936bc5ff72ed45ce827638e15931092a",
+              "status": "PENDING",
+              "sku": "SKU-1",
+              "qty": 1,
+              "amount": "10.00",
+              "charge_id": null,
+              "error": null,
+              "created_at": "2026-12-08T07:43:14.993117+00:00",
+              "updated_at": "2026-12-08T07:43:15.005256+00:00"
+            }
+          ]
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "order_id": "936bc5ff72ed45ce827638e15931092a",
+              "status": "PENDING",
+              "sku": "SKU-1",
+              "qty": 1,
+              "amount": "10.00",
+              "charge_id": null,
+              "error": null,
+              "created_at": "2026-12-08T07:43:14.993117+00:00",
+              "updated_at": "2026-12-08T07:43:15.005256+00:00"
+            }
+          ]
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "order_id": "936bc5ff72ed45ce827638e15931092a",
+              "status": "PENDING",
+              "sku": "SKU-1",
+              "qty": 1,
+              "amount": "10.00",
+              "charge_id": null,
+              "error": null,
+              "created_at": "2026-12-08T07:43:14.993117+00:00",
+              "updated_at": "2026-12-08T07:43:15.005256+00:00"
+            }
+          ]
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "order_id": "936bc5ff72ed45ce827638e15931092a",
+              "status": "PENDING",
+              "sku": "SKU-1",
+              "qty": 1,
+              "amount": "10.00",
+              "charge_id": null,
+              "error": null,
+              "created_at": "2026-12-08T07:43:14.993117+00:00",
+              "updated_at": "2026-12-08T07:43:15.005256+00:00"
+            }
+          ]
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "order_id": "936bc5ff72ed45ce827638e15931092a",
+              "status": "PENDING",
+              "sku": "SKU-1",
+              "qty": 1,
+              "amount": "10.00",
+              "charge_id": null,
+              "error": null,
+              "created_at": "2026-12-08T07:43:14.993117+00:00",
+              "updated_at": "2026-12-08T07:43:15.005256+00:00"
+            }
+          ]
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "order_id": "936bc5ff72ed45ce827638e15931092a",
+              "status": "PENDING",
+              "sku": "SKU-1",
+              "qty": 1,
+              "amount": "10.00",
+              "charge_id": null,
+              "error": null,
+              "created_at": "2026-12-08T07:43:14.993117+00:00",
+              "updated_at": "2026-12-08T07:43:15.005256+00:00"
+            }
+          ]
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "order_id": "936bc5ff72ed45ce827638e15931092a",
+              "status": "PENDING",
+              "sku": "SKU-1",
+              "qty": 1,
+              "amount": "10.00",
+              "charge_id": null,
+              "error": null,
+              "created_at": "2026-12-08T07:43:14.993117+00:00",
+              "updated_at": "2026-12-08T07:43:15.005256+00:00"
+            }
+          ]
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "order_id": "936bc5ff72ed45ce827638e15931092a",
+              "status": "PENDING",
+              "sku": "SKU-1",
+              "qty": 1,
+              "amount": "10.00",
+              "charge_id": null,
+              "error": null,
+              "created_at": "2026-12-08T07:43:14.993117+00:00",
+              "updated_at": "2026-12-08T07:43:15.005256+00:00"
+            }
+          ]
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "order_id": "936bc5ff72ed45ce827638e15931092a",
+              "status": "PENDING",
+              "sku": "SKU-1",
+              "qty": 1,
+              "amount": "10.00",
+              "charge_id": null,
+              "error": null,
+              "created_at": "2026-12-08T07:43:14.993117+00:00",
+              "updated_at": "2026-12-08T07:43:15.005256+00:00"
+            }
+          ]
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "order_id": "936bc5ff72ed45ce827638e15931092a",
+              "status": "PENDING",
+              "sku": "SKU-1",
+              "qty": 1,
+              "amount": "10.00",
+              "charge_id": null,
+              "error": null,
+              "created_at": "2026-12-08T07:43:14.993117+00:00",
+              "updated_at": "2026-12-08T07:43:15.005256+00:00"
+            }
+          ]
+        }
+      },
+      {
+        "call": "pending_orders",
+        "result": {
+          "count": 0,
+          "rows": []
+        }
+      }
+    ]
+  },
+  "test_p10_slow_db_gives_graceful_error_within_3s": {
+    "property": "P10",
+    "verdict": "pass",
+    "duration_s": 1.09,
+    "message": null,
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 503,
+          "elapsed_s": 1.015,
+          "body": {
+            "error": "database_unavailable",
+            "order_id": "07b4a26100904f648c5dd482f4df64eb",
+            "status": "FAILED"
+          }
+        }
+      },
+      {
+        "call": "checkout",
+        "result": {
+          "status": 200,
+          "elapsed_s": 0.025,
+          "body": {
+            "order_id": "ed2bb6d7edfb4577b4fc7fe38aff1e24",
+            "status": "CONFIRMED",
+            "charge_id": 1
+          }
+        }
+      }
+    ]
+  }
+}

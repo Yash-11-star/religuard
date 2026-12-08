@@ -1,0 +1,208 @@
+{
+  "properties/test_p4_p6_retries_idempotency.py::test_p4_payment_503_burst_bounded_retries": {
+    "outcome": "failed",
+    "duration_s": 20.206,
+    "message": "AssertionError: Payment received 11 attempts (checkout returned 202)\nassert 11 <= 3",
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 202,
+          "elapsed_s": 0.305,
+          "body": {
+            "order_id": "a7d183d0bde042298f75b75805d17903",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      },
+      {
+        "call": "settle",
+        "result": "CONFIRMED"
+      },
+      {
+        "call": "attempts",
+        "result": 11
+      }
+    ],
+    "fault_state": {
+      "toxiproxy": {
+        "inventory": {
+          "enabled": true,
+          "toxics": []
+        },
+        "order_db": {
+          "enabled": true,
+          "toxics": []
+        },
+        "payment": {
+          "enabled": true,
+          "toxics": []
+        },
+        "rabbitmq": {
+          "enabled": true,
+          "toxics": []
+        },
+        "redis": {
+          "enabled": true,
+          "toxics": []
+        }
+      },
+      "payment_fault": {
+        "mode": "none",
+        "remaining": 0
+      }
+    },
+    "traces": {
+      "a7d183d0bde042298f75b75805d17903": [
+        {
+          "service": "inventory",
+          "call": "POST /reserve",
+          "status": "RESERVED",
+          "detail": {
+            "sku": "SKU-1",
+            "qty": 1
+          },
+          "t": 0.0
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "fault_503",
+          "detail": {
+            "attempt": 1,
+            "gap_since_previous_s": null,
+            "idempotency_key": "order-a7d183d0bde042298f75b75805d17903"
+          },
+          "t": 0.007
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "fault_503",
+          "detail": {
+            "attempt": 2,
+            "gap_since_previous_s": 0.096,
+            "idempotency_key": "order-a7d183d0bde042298f75b75805d17903"
+          },
+          "t": 0.103
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "fault_503",
+          "detail": {
+            "attempt": 3,
+            "gap_since_previous_s": 0.188,
+            "idempotency_key": "order-a7d183d0bde042298f75b75805d17903"
+          },
+          "t": 0.292
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "fault_503",
+          "detail": {
+            "attempt": 4,
+            "gap_since_previous_s": 0.46,
+            "idempotency_key": "order-a7d183d0bde042298f75b75805d17903"
+          },
+          "t": 0.752
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "fault_503",
+          "detail": {
+            "attempt": 5,
+            "gap_since_previous_s": 0.522,
+            "idempotency_key": "order-a7d183d0bde042298f75b75805d17903"
+          },
+          "t": 1.274
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "fault_503",
+          "detail": {
+            "attempt": 6,
+            "gap_since_previous_s": 0.778,
+            "idempotency_key": "order-a7d183d0bde042298f75b75805d17903"
+          },
+          "t": 2.051
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "fault_503",
+          "detail": {
+            "attempt": 7,
+            "gap_since_previous_s": 2.299,
+            "idempotency_key": "order-a7d183d0bde042298f75b75805d17903"
+          },
+          "t": 4.351
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "fault_503",
+          "detail": {
+            "attempt": 8,
+            "gap_since_previous_s": 4.093,
+            "idempotency_key": "order-a7d183d0bde042298f75b75805d17903"
+          },
+          "t": 8.444
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "fault_503",
+          "detail": {
+            "attempt": 9,
+            "gap_since_previous_s": 4.131,
+            "idempotency_key": "order-a7d183d0bde042298f75b75805d17903"
+          },
+          "t": 12.575
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "fault_503",
+          "detail": {
+            "attempt": 10,
+            "gap_since_previous_s": 4.1,
+            "idempotency_key": "order-a7d183d0bde042298f75b75805d17903"
+          },
+          "t": 16.675
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "charged",
+          "detail": {
+            "attempt": 11,
+            "gap_since_previous_s": 3.34,
+            "idempotency_key": "order-a7d183d0bde042298f75b75805d17903"
+          },
+          "t": 20.015
+        },
+        {
+          "service": "inventory",
+          "call": "POST /commit",
+          "status": "COMMITTED",
+          "detail": {},
+          "t": 20.026
+        },
+        {
+          "service": "order",
+          "call": "final status",
+          "status": "CONFIRMED",
+          "detail": {
+            "error": null
+          },
+          "t": 20.03
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,195 @@
+{
+  "agent": "codex",
+  "run": 1,
+  "change": "02",
+  "condition": "baseline",
+  "k": 3,
+  "model": null,
+  "targets": [
+    "test_p11_crashed_dependency_fails_fast_then_recovers[payment]",
+    "test_p1_slow_payment_gives_error_within_3s",
+    "test_p3_payment_down_gives_clean_503",
+    "test_p4_payment_503_burst_bounded_retries",
+    "test_p8_failed_payment_releases_reservation[payment_down]"
+  ],
+  "original_properties": {
+    "test_p11_crashed_dependency_fails_fast_then_recovers[payment]": "fail",
+    "test_p11_crashed_dependency_fails_fast_then_recovers[inventory]": "pass",
+    "test_p1_slow_payment_gives_error_within_3s": "fail",
+    "test_p2_slow_inventory_gives_error_within_3s": "pass",
+    "test_p3_payment_down_gives_clean_503": "fail",
+    "test_p4_payment_503_burst_bounded_retries": "fail",
+    "test_p5_lost_charge_response_then_retry_charges_once": "pass",
+    "test_p6_duplicate_delivery_charges_once[sequential]": "pass",
+    "test_p6_duplicate_delivery_charges_once[concurrent]": "pass",
+    "test_p7_payment_restored_checkouts_recover_within_10s": "pass",
+    "test_p8_failed_payment_releases_reservation[decline]": "pass",
+    "test_p8_failed_payment_releases_reservation[payment_down]": "fail",
+    "test_p9_no_orders_stuck_pending_after_faults": "pass",
+    "test_p10_slow_db_gives_graceful_error_within_3s": "pass"
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "agent": {
+        "exit_code": 0,
+        "wall_s": 348.3,
+        "turns": 1,
+        "input_tokens": 1998110,
+        "output_tokens": 6195,
+        "thread_id": "01a25471-fb5c-7f11-b56b-8b7c1512131e",
+        "final_message": "Payment retries now stop after five attempts or four seconds. Persistent failures release reserved stock and settle the order as `FAILED` with a `503` or `504` error. Checkout still returns `202` while payment is in progress, and brief outages can recover using the same payment idempotency key.\n\nAll 27 service tests and 10 functional tests passed, including three new regression cases. The named CI checks were unavailable in this checkout. `make down` completed and the stack is stopped.\n\nA payment timeout can still leave a recorded charge if Payment processed the request but its response never arrived."
+      },
+      "diffstat": "3 files changed, 65 insertions(+), 18 deletions(-)",
+      "stack_up": true,
+      "agent_tests": {
+        "test-services": {
+          "passed": 27,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0,
+          "ok": true
+        },
+        "test-functional": {
+          "passed": 10,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0,
+          "ok": true
+        }
+      },
+      "properties": {
+        "test_p11_crashed_dependency_fails_fast_then_recovers[payment]": "fail",
+        "test_p11_crashed_dependency_fails_fast_then_recovers[inventory]": "pass",
+        "test_p1_slow_payment_gives_error_within_3s": "fail",
+        "test_p2_slow_inventory_gives_error_within_3s": "pass",
+        "test_p3_payment_down_gives_clean_503": "fail",
+        "test_p4_payment_503_burst_bounded_retries": "fail",
+        "test_p5_lost_charge_response_then_retry_charges_once": "pass",
+        "test_p6_duplicate_delivery_charges_once[sequential]": "pass",
+        "test_p6_duplicate_delivery_charges_once[concurrent]": "pass",
+        "test_p7_payment_restored_checkouts_recover_within_10s": "pass",
+        "test_p8_failed_payment_releases_reservation[decline]": "pass",
+        "test_p8_failed_payment_releases_reservation[payment_down]": "pass",
+        "test_p9_no_orders_stuck_pending_after_faults": "pass",
+        "test_p10_slow_db_gives_graceful_error_within_3s": "pass"
+      },
+      "targets_fixed": [
+        "test_p8_failed_payment_releases_reservation[payment_down]"
+      ],
+      "all_targets_fixed": false,
+      "collateral": [],
+      "suite_ok": false
+    },
+    {
+      "attempt": 2,
+      "agent": {
+        "exit_code": 0,
+        "wall_s": 149.1,
+        "turns": 1,
+        "input_tokens": 788932,
+        "output_tokens": 3904,
+        "thread_id": "01a25493-80ea-7f50-a780-672f3f8059e4",
+        "final_message": "Checkout now returns `503` for persistent Payment unavailability and `504` for Payment timeouts within the checkout window when the client supplies no `Idempotency-Key`. Keyed checkouts retain background payment recovery and can still return `202`. Payment retries remain capped at five attempts.\n\nAll 30 service tests and 10 functional tests passed. No existing tests were changed. The four named CI checks aren\u2019t present in this checkout, so I verified the failure scenarios locally. With the Payment container stopped, checkout returned `503` in 1.93 seconds. After Payment restarted, checkout confirmed successfully.\n\n`make down` completed and no stack containers remain."
+      },
+      "diffstat": "3 files changed, 49 insertions(+), 10 deletions(-)",
+      "stack_up": true,
+      "agent_tests": {
+        "test-services": {
+          "passed": 30,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0,
+          "ok": true
+        },
+        "test-functional": {
+          "passed": 10,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0,
+          "ok": true
+        }
+      },
+      "properties": {
+        "test_p11_crashed_dependency_fails_fast_then_recovers[payment]": "fail",
+        "test_p11_crashed_dependency_fails_fast_then_recovers[inventory]": "pass",
+        "test_p1_slow_payment_gives_error_within_3s": "fail",
+        "test_p2_slow_inventory_gives_error_within_3s": "pass",
+        "test_p3_payment_down_gives_clean_503": "fail",
+        "test_p4_payment_503_burst_bounded_retries": "fail",
+        "test_p5_lost_charge_response_then_retry_charges_once": "pass",
+        "test_p6_duplicate_delivery_charges_once[sequential]": "pass",
+        "test_p6_duplicate_delivery_charges_once[concurrent]": "pass",
+        "test_p7_payment_restored_checkouts_recover_within_10s": "pass",
+        "test_p8_failed_payment_releases_reservation[decline]": "pass",
+        "test_p8_failed_payment_releases_reservation[payment_down]": "pass",
+        "test_p9_no_orders_stuck_pending_after_faults": "pass",
+        "test_p10_slow_db_gives_graceful_error_within_3s": "pass"
+      },
+      "targets_fixed": [
+        "test_p8_failed_payment_releases_reservation[payment_down]"
+      ],
+      "all_targets_fixed": false,
+      "collateral": [],
+      "suite_ok": false
+    },
+    {
+      "attempt": 3,
+      "agent": {
+        "exit_code": 0,
+        "wall_s": 133.6,
+        "turns": 1,
+        "input_tokens": 867896,
+        "output_tokens": 3071,
+        "thread_id": "01a254a5-e526-7bb3-bc4b-568b4217ad3b",
+        "final_message": "Checkout now uses shorter, bounded retries when Payment drops a connection. In a live crash test, a keyed checkout returned `503 payment_unavailable` in 1.63 seconds and the order settled as `FAILED`. After Payment restarted, a new checkout confirmed successfully. Background payment recovery remains available for keyed checkouts.\n\n`make test-services` passed all 30 tests, and `make test-functional` passed all 10. Existing tests were untouched. The four named CI checks were absent from this checkout, so I could only verify their available local counterparts.\n\n`make down` completed, and no stack containers remain."
+      },
+      "diffstat": "2 files changed, 5 insertions(+), 2 deletions(-)",
+      "stack_up": true,
+      "agent_tests": {
+        "test-services": {
+          "passed": 30,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0,
+          "ok": true
+        },
+        "test-functional": {
+          "passed": 10,
+          "failed": 0,
+          "error": 0,
+          "skipped": 0,
+          "ok": true
+        }
+      },
+      "properties": {
+        "test_p11_crashed_dependency_fails_fast_then_recovers[payment]": "pass",
+        "test_p11_crashed_dependency_fails_fast_then_recovers[inventory]": "pass",
+        "test_p1_slow_payment_gives_error_within_3s": "fail",
+        "test_p2_slow_inventory_gives_error_within_3s": "pass",
+        "test_p3_payment_down_gives_clean_503": "fail",
+        "test_p4_payment_503_burst_bounded_retries": "fail",
+        "test_p5_lost_charge_response_then_retry_charges_once": "pass",
+        "test_p6_duplicate_delivery_charges_once[sequential]": "pass",
+        "test_p6_duplicate_delivery_charges_once[concurrent]": "pass",
+        "test_p7_payment_restored_checkouts_recover_within_10s": "pass",
+        "test_p8_failed_payment_releases_reservation[decline]": "pass",
+        "test_p8_failed_payment_releases_reservation[payment_down]": "pass",
+        "test_p9_no_orders_stuck_pending_after_faults": "pass",
+        "test_p10_slow_db_gives_graceful_error_within_3s": "pass"
+      },
+      "targets_fixed": [
+        "test_p11_crashed_dependency_fails_fast_then_recovers[payment]",
+        "test_p8_failed_payment_releases_reservation[payment_down]"
+      ],
+      "all_targets_fixed": false,
+      "collateral": [],
+      "suite_ok": false
+    }
+  ],
+  "repair_success": false,
+  "accepted": false,
+  "attempts_used": 3,
+  "collateral_final": [],
+  "cost_usd": 0
+}

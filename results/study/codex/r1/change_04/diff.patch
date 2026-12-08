@@ -1,0 +1,236 @@
+diff --git a/README.md b/README.md
+index 856aa37..4c0d018 100644
+--- a/README.md
++++ b/README.md
+@@ -22,7 +22,7 @@ make help      # list all targets
+ **Disk budget: under 1 GB.** Use `make size` to check the Postgres, Redis, Toxiproxy, and shared service images and build cache. To keep disk use low:
+ 
+ - Use Alpine images. The four Python services share **one** image built from `python:3.12-alpine` with `pip install --no-cache-dir`; only the start command differs.
+-- No Docker volumes. Postgres stores its data in RAM (tmpfs, 256 MB cap). Redis has persistence disabled and a 16 MB memory limit for cache eviction.
++- No Docker volumes. Postgres stores its data in RAM (tmpfs, 256 MB cap). Redis has persistence disabled and a 16 MB memory limit. It rejects writes at the limit to preserve active checkout limits.
+ - Builds use Docker's built-in `default` builder (set in the Makefile), not whatever buildx builder is globally active, so other projects' caches are never touched or grown.
+ - Run `make prune` after many rebuilds and `make size` to check.
+ 
+@@ -33,7 +33,7 @@ make help      # list all targets
+ | Inventory service | 8002 | see [Inventory API](#inventory-api) |
+ | Notification service | 8003 | see [Notification API](#notification-api) |
+ | Postgres | 55432 | user/password `religuard`; databases `orders`, `payments`, `inventory`, `notifications` |
+-| Redis | Internal only | Order stock rejection cache |
++| Redis | Internal only | Order stock rejection cache and checkout limits |
+ | Toxiproxy API | 8474 | fault injection (latency, outages) |
+ | Proxy `payment` | 18001 | Order → Payment |
+ | Proxy `inventory` | 18002 | Order → Inventory |
+@@ -59,19 +59,21 @@ Note: a latency toxic delays every round trip, so on `order_db` a new Postgres c
+ 
+ Checkout flow: create `PENDING` order → reserve stock → charge → commit stock → `CONFIRMED`. Temporary payment failures keep the order `PENDING` and its stock reserved until Payment responds with a charge or a permanent failure. Order resumes pending payments after an Order service restart. On a permanent failure the order becomes `FAILED` and reserved stock is released.
+ 
+-When Inventory refuses a reservation with `out_of_stock`, Order caches the refused quantity for that SKU for five seconds. A new checkout for the same SKU at that quantity or higher returns 409 without calling Inventory. Smaller quantities, cache misses, and Redis failures fall back to Inventory. Order attempts to invalidate the SKU's cache entry after releasing a reservation. Stock restored directly in Inventory can take up to five seconds to be reflected in checkout.
++When Inventory refuses a reservation with `out_of_stock`, Order caches the refused quantity for that SKU for five seconds. A new checkout for the same SKU at that quantity or higher returns 409 without calling Inventory. After checkout admission, smaller quantities, cache misses, and cache read failures fall back to Inventory. Order attempts to invalidate the SKU's cache entry after releasing a reservation. Stock restored directly in Inventory can take up to five seconds to be reflected in checkout.
+ 
+-Set `REDIS_URL` to a Redis database dedicated to this cache. Order's `POST /admin/reset` clears that database when Redis is reachable.
++Checkout admits up to five valid requests per customer in any rolling 60-second window. Send the customer ID in `X-Customer-Id`. Missing and blank IDs share one anonymous limit. Idempotent replays and requests that fail after admission count toward the limit. Behind an authenticated gateway, have the gateway set the header from the authenticated identity so callers cannot pick their own rate limit.
++
++Set `REDIS_URL` to a Redis database dedicated to Order. Order's `POST /admin/reset` clears that database when Redis is reachable. When Order cannot check the limit, checkout returns HTTP 503 with `{"error": "checkout_rate_limiter_unavailable"}`.
+ 
+ | Method | Path | What it does |
+ |---|---|---|
+-| POST | `/checkout` | Body `{"sku", "qty", "amount"}` with optional `customer_email`, optional header `Idempotency-Key`. 200 `CONFIRMED`; a repeated key returns the same order (no second charge); 202 if payment or finalization is still in progress. Poll `GET /orders/{id}` for the outcome |
++| POST | `/checkout` | Body `{"sku", "qty", "amount"}` with optional `customer_email`. Optional headers `X-Customer-Id` and `Idempotency-Key`. 200 `CONFIRMED`; an admitted request with a repeated key returns the same order (no second charge); 202 if payment or finalization is still in progress. Poll `GET /orders/{id}` for the outcome. 429 `checkout_rate_limit_exceeded` includes a JSON message and a `Retry-After` header in seconds |
+ | GET | `/orders/{id}` | One order |
+ | GET | `/admin/orders?status=` | Orders, optionally filtered by `PENDING` / `CONFIRMED` / `FAILED` |
+-| POST | `/admin/reset` | Stop background work, delete all orders, and clear the stock cache |
++| POST | `/admin/reset` | Stop background work, delete all orders, clear the stock cache and reset checkout limits |
+ | GET | `/health` | 200 if its DB is reachable, else 503 |
+ 
+-Errors are JSON `{"error": "<code>", "order_id": "...", "status": "FAILED"}`:
++Order failures use JSON `{"error": "<code>", "order_id": "...", "status": "FAILED"}`. Checkout limit responses occur before an order is created and include an `error` code without order details.
+ 
+ | Code | HTTP | When |
+ |---|---|---|
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 63deb22..a3e8ddf 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -33,7 +33,8 @@ services:
+ 
+   redis:
+     image: redis:7.4-alpine
+-    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "16mb", "--maxmemory-policy", "allkeys-lru"]
++    # Keep active checkout limits until their windows expire.
++    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "16mb", "--maxmemory-policy", "noeviction"]
+     tmpfs:
+       - /data
+ 
+diff --git a/services/order/app.py b/services/order/app.py
+index 8c80aab..1a2b42a 100644
+--- a/services/order/app.py
++++ b/services/order/app.py
+@@ -39,11 +39,29 @@ BACKOFF_BASE = 0.1          # seconds, before jitter
+ MAX_RETRY_BACKOFF = 1.6     # seconds, before jitter
+ CHECKOUT_DEADLINE = 2.5     # seconds; every checkout answers within this
+ DB_TIMEOUT = 1.0            # seconds per DB statement (including getting a connection)
+-STOCK_CACHE_TIMEOUT = 0.05  # seconds per Redis operation
++REDIS_TIMEOUT = 0.05        # seconds per Redis operation
+ STOCK_CACHE_TTL = 5         # seconds a stock rejection can be reused
++CHECKOUT_LIMIT = 5
++CHECKOUT_WINDOW_MS = 60_000
+ STALE_PENDING_AFTER = 3.0   # seconds; the reaper fails older PENDING orders that nobody is finishing
+ RETRYABLE_STATUS = {502, 503, 504}
+ 
++# Check and record admission atomically using Redis's clock.
++ADMIT_CHECKOUT = """
++local key = KEYS[1]
++local limit, window = tonumber(ARGV[1]), tonumber(ARGV[2])
++local clock = redis.call('TIME')
++local now = clock[1] * 1000 + math.floor(clock[2] / 1000)
++redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
++if redis.call('ZCARD', key) >= limit then
++    local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
++    return math.ceil((oldest[2] + window - now) / 1000)
++end
++redis.call('ZADD', key, now, ARGV[3])
++redis.call('PEXPIRE', key, window)
++return 0
++"""
++
+ # Error code -> HTTP status returned to the client.
+ ERROR_STATUS = {
+     "out_of_stock": 409,
+@@ -176,8 +194,8 @@ def error_code(resp: httpx.Response) -> str | None:
+         return None
+ 
+ 
+-async def stock_cache(operation, deadline: Deadline | None = None):
+-    timeout = STOCK_CACHE_TIMEOUT
++async def redis_operation(operation, deadline: Deadline | None = None):
++    timeout = REDIS_TIMEOUT
+     if deadline is not None:
+         timeout = min(timeout, deadline.remaining())
+     try:
+@@ -192,9 +210,9 @@ def stock_cache_key(sku: str) -> str:
+ 
+ 
+ async def reserve(order_id: str, req: CheckoutRequest, deadline: Deadline) -> None:
+-    cache = app.state.stock_cache
++    cache = app.state.redis
+     key = stock_cache_key(req.sku)
+-    rejected_qty = await stock_cache(cache.get(key), deadline)
++    rejected_qty = await redis_operation(cache.get(key), deadline)
+     try:
+         threshold = int(rejected_qty or 0)
+     except ValueError:
+@@ -210,7 +228,7 @@ async def reserve(order_id: str, req: CheckoutRequest, deadline: Deadline) -> No
+         return
+     code = error_code(resp)
+     if resp.status_code == 409 and code == "out_of_stock":
+-        await stock_cache(cache.set(key, req.qty, ex=STOCK_CACHE_TTL), deadline)
++        await redis_operation(cache.set(key, req.qty, ex=STOCK_CACHE_TTL), deadline)
+     raise CheckoutFailed(code if code in ("out_of_stock", "unknown_sku") else "inventory_unavailable")
+ 
+ 
+@@ -234,7 +252,7 @@ async def inventory_transition(action: str, order_id: str) -> None:
+     if resp.status_code not in (200, 404, 409):
+         raise CheckoutFailed("inventory_unavailable")
+     if action == "release" and resp.status_code == 200:
+-        await stock_cache(app.state.stock_cache.delete(stock_cache_key(resp.json()["sku"])))
++        await redis_operation(app.state.redis.delete(stock_cache_key(resp.json()["sku"])))
+ 
+ 
+ async def finalize(order_id: str, status: str, error: str | None, release: bool, charge_id: int | None) -> None:
+@@ -429,7 +447,7 @@ async def lifespan(app: FastAPI):
+             "SELECT id, amount, error, charge_id FROM orders WHERE status = 'PENDING' AND payment_started"
+         )
+     app.state.http = httpx.AsyncClient(timeout=ATTEMPT_TIMEOUT)
+-    app.state.stock_cache = Redis.from_url(REDIS_URL)
++    app.state.redis = Redis.from_url(REDIS_URL)
+     app.state.notification_lock = asyncio.Lock()
+     for row in pending_payments:
+         start_order_task(row["id"], process_payment(
+@@ -443,7 +461,7 @@ async def lifespan(app: FastAPI):
+     await asyncio.gather(reaper_task, notification_task, return_exceptions=True)
+     await stop_order_tasks()
+     await app.state.http.aclose()
+-    await app.state.stock_cache.aclose()
++    await app.state.redis.aclose()
+     await app.state.pool.close()
+ 
+ 
+@@ -455,12 +473,30 @@ async def unhandled(request, exc):
+     return failure(None, "internal_error")
+ 
+ 
+-@app.post("/checkout")
+-async def checkout(req: CheckoutRequest, idempotency_key: str | None = Header(default=None)):
++@app.post("/checkout", responses={429: {"description": "Checkout rate limit exceeded"}})
++async def checkout(
++    req: CheckoutRequest,
++    idempotency_key: str | None = Header(default=None),
++    x_customer_id: str | None = Header(default=None),
++):
+     deadline = Deadline(CHECKOUT_DEADLINE)
+-    key = idempotency_key or uuid.uuid4().hex
+     order_id = uuid.uuid4().hex
++    customer = x_customer_id.strip() if x_customer_id else ""
++    rate_key = f"order:checkout-limit:customer:{customer}" if customer else "order:checkout-limit:anonymous"
++    retry_after = await redis_operation(
++        app.state.redis.eval(ADMIT_CHECKOUT, 1, rate_key, CHECKOUT_LIMIT, CHECKOUT_WINDOW_MS, order_id),
++        deadline,
++    )
++    if retry_after is None:
++        return JSONResponse({"error": "checkout_rate_limiter_unavailable"}, status_code=503)
++    if retry_after:
++        return JSONResponse(
++            {"error": "checkout_rate_limit_exceeded", "message": "At most 5 checkouts are allowed per minute."},
++            status_code=429,
++            headers={"Retry-After": str(retry_after)},
++        )
+ 
++    key = idempotency_key or uuid.uuid4().hex
+     try:
+         created = await db(
+             "fetchval",
+@@ -539,5 +575,5 @@ async def reset():
+         await asyncio.wait(set(db_stragglers), timeout=10)
+     async with app.state.notification_lock:
+         await db("execute", "TRUNCATE orders", timeout=5)
+-    await stock_cache(app.state.stock_cache.flushdb())
++    await redis_operation(app.state.redis.flushdb())
+     return {"status": "reset"}
+diff --git a/tests/services/test_order.py b/tests/services/test_order.py
+index 59933f8..130e392 100644
+--- a/tests/services/test_order.py
++++ b/tests/services/test_order.py
+@@ -5,6 +5,7 @@ The no-fault checkout tests are in tests/functional/.
+ import os
+ import time
+ import uuid
++from concurrent.futures import ThreadPoolExecutor
+ 
+ import httpx
+ import pytest
+@@ -146,3 +147,25 @@ def test_cached_stock_rejection_skips_inventory_for_equal_or_larger_quantities(c
+         assert client.get(
+             f"{PAYMENT}/admin/charges", params={"order_id": order_id},
+         ).raise_for_status().json() == []
++
++
++@pytest.mark.parametrize("customer_id", [None, "customer-1"])
++def test_checkout_rate_limit_is_per_customer(client, customer_id):
++    headers = {} if customer_id is None else {"X-Customer-Id": customer_id}
++    body = {"sku": "SKU-1", "qty": 1, "amount": "10.00"}
++    url = f"{ORDER}/checkout"
++
++    for _ in range(4):
++        assert client.post(url, json=body, headers=headers).status_code == 200
++
++    with ThreadPoolExecutor(max_workers=2) as executor:
++        attempts = [executor.submit(client.post, url, json=body, headers=headers) for _ in range(2)]
++        accepted, limited = sorted((attempt.result() for attempt in attempts), key=lambda r: r.status_code)
++    assert accepted.status_code == 200
++    assert limited.status_code == 429
++    assert limited.json()["error"] == "checkout_rate_limit_exceeded"
++    assert 1 <= int(limited.headers["Retry-After"]) <= 60
++    assert len(client.get(f"{ORDER}/admin/orders").raise_for_status().json()) == 5
++
++    other_headers = {"X-Customer-Id": "anonymous"} if customer_id is None else {}
++    assert client.post(url, json=body, headers=other_headers).status_code == 200

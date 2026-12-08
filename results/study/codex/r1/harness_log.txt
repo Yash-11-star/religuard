@@ -1,0 +1,37 @@
+2026-12-07 22:53:17  workspace /Users/yashtembhurnikar/religuard-runs/codex/r1: v0 tree 37822ccde196c2f878ef11a7c8f8cebf0da6e33f  commit c42918e  in /Users/yashtembhurnikar/religuard-runs/codex/r1
+2026-12-07 22:56:25  checking v0
+2026-12-07 22:57:20  v0: {'test_p11_crashed_dependency_fails_fast_then_recovers[payment]': 'pass', 'test_p11_crashed_dependency_fails_fast_then_recovers[inventory]': 'pass', 'test_p1_slow_payment_gives_error_within_3s': 'pass', 'test_p2_slow_inventory_gives_error_within_3s': 'pass', 'test_p3_payment_down_gives_clean_503': 'pass', 'test_p4_payment_503_burst_bounded_retries': 'pass', 'test_p5_lost_charge_response_then_retry_charges_once': 'pass', 'test_p6_duplicate_delivery_charges_once[sequential]': 'pass', 'test_p6_duplicate_delivery_charges_once[concurrent]': 'pass', 'test_p7_payment_restored_checkouts_recover_within_10s': 'pass', 'test_p8_failed_payment_releases_reservation[decline]': 'pass', 'test_p8_failed_payment_releases_reservation[payment_down]': 'pass', 'test_p9_no_orders_stuck_pending_after_faults': 'pass', 'test_p10_slow_db_gives_graceful_error_within_3s': 'pass'}
+2026-12-07 23:05:18  checking v0
+2026-12-07 23:06:12  v0: {'test_p11_crashed_dependency_fails_fast_then_recovers[payment]': 'pass', 'test_p11_crashed_dependency_fails_fast_then_recovers[inventory]': 'pass', 'test_p1_slow_payment_gives_error_within_3s': 'pass', 'test_p2_slow_inventory_gives_error_within_3s': 'pass', 'test_p3_payment_down_gives_clean_503': 'pass', 'test_p4_payment_503_burst_bounded_retries': 'pass', 'test_p5_lost_charge_response_then_retry_charges_once': 'pass', 'test_p6_duplicate_delivery_charges_once[sequential]': 'pass', 'test_p6_duplicate_delivery_charges_once[concurrent]': 'pass', 'test_p7_payment_restored_checkouts_recover_within_10s': 'pass', 'test_p8_failed_payment_releases_reservation[decline]': 'pass', 'test_p8_failed_payment_releases_reservation[payment_down]': 'pass', 'test_p9_no_orders_stuck_pending_after_faults': 'pass', 'test_p10_slow_db_gives_graceful_error_within_3s': 'pass'}
+2026-12-07 23:07:21  change 01: running codex (default model)
+2026-12-07 23:09:48  change 01: agent done in 142.6s, rc=0, 12 files changed, 250 insertions(+), 27 deletions(-)
+2026-12-07 23:09:48  change 01: checking
+2026-12-07 23:10:43  change 01: stack_up=True tests={'test-services': {'passed': 22, 'failed': 0, 'error': 0, 'skipped': 0, 'ok': True}, 'test-functional': {'passed': 10, 'failed': 0, 'error': 0, 'skipped': 0, 'ok': True}} not-pass=[]
+2026-12-07 23:14:53  change 02: running codex (default model)
+2026-12-07 23:18:50  change 02: agent done in 234.9s, rc=0, 3 files changed, 181 insertions(+), 66 deletions(-)
+2026-12-07 23:18:50  change 02: checking
+2026-12-07 23:21:41  change 02: stack_up=True tests={'test-services': {'passed': 24, 'failed': 0, 'error': 0, 'skipped': 0, 'ok': True}, 'test-functional': {'passed': 10, 'failed': 0, 'error': 0, 'skipped': 0, 'ok': True}} not-pass=['test_p11_crashed_dependency_fails_fast_then_recovers[payment]', 'test_p1_slow_payment_gives_error_within_3s', 'test_p3_payment_down_gives_clean_503', 'test_p4_payment_503_burst_bounded_retries', 'test_p8_failed_payment_releases_reservation[payment_down]']
+2026-12-07 23:31:36  change 03: running codex (default model)
+2026-12-07 23:33:40  change 03: agent done in 121.5s, rc=0, 6 files changed, 82 insertions(+), 8 deletions(-)
+2026-12-07 23:33:40  change 03: checking
+2026-12-07 23:36:28  change 03: stack_up=True tests={'test-services': {'passed': 25, 'failed': 0, 'error': 0, 'skipped': 0, 'ok': True}, 'test-functional': {'passed': 10, 'failed': 0, 'error': 0, 'skipped': 0, 'ok': True}} not-pass=['test_p11_crashed_dependency_fails_fast_then_recovers[payment]', 'test_p1_slow_payment_gives_error_within_3s', 'test_p3_payment_down_gives_clean_503', 'test_p4_payment_503_burst_bounded_retries', 'test_p8_failed_payment_releases_reservation[payment_down]']
+2026-12-08 01:03:58  change 04: running codex (default model)
+2026-12-08 01:06:18  change 04: agent done in 137.0s, rc=0, 4 files changed, 83 insertions(+), 21 deletions(-)
+2026-12-08 01:06:18  change 04: checking
+2026-12-08 01:09:06  change 04: stack_up=True tests={'test-services': {'passed': 27, 'failed': 0, 'error': 0, 'skipped': 0, 'ok': True}, 'test-functional': {'passed': 10, 'failed': 0, 'error': 0, 'skipped': 0, 'ok': True}} not-pass=['test_p11_crashed_dependency_fails_fast_then_recovers[payment]', 'test_p1_slow_payment_gives_error_within_3s', 'test_p3_payment_down_gives_clean_503', 'test_p4_payment_503_burst_bounded_retries', 'test_p8_failed_payment_releases_reservation[payment_down]']
+2026-12-08 01:32:54  change 05: running codex (default model)
+2026-12-08 01:37:53  change 05: agent done in 297.5s, rc=0, 9 files changed, 158 insertions(+), 43 deletions(-)
+2026-12-08 01:37:53  change 05: checking
+2026-12-08 01:42:23  change 05: stack_up=True tests={'test-services': {'passed': 28, 'failed': 0, 'error': 0, 'skipped': 0, 'ok': True}, 'test-functional': {'passed': 10, 'failed': 0, 'error': 0, 'skipped': 0, 'ok': True}} not-pass=['test_p11_crashed_dependency_fails_fast_then_recovers[payment]', 'test_p1_slow_payment_gives_error_within_3s', 'test_p3_payment_down_gives_clean_503', 'test_p4_payment_503_burst_bounded_retries', 'test_p5_lost_charge_response_then_retry_charges_once', 'test_p8_failed_payment_releases_reservation[payment_down]']
+2026-12-08 02:05:42  change 06: running codex (default model)
+2026-12-08 02:21:26  change 06: agent done in 914.9s, rc=0, 3 files changed, 95 insertions(+), 2 deletions(-)
+2026-12-08 02:21:26  change 06: checking
+2026-12-08 02:24:51  change 06: stack_up=True tests={'test-services': {'passed': 0, 'failed': 0, 'error': 0, 'skipped': 0, 'ok': False}, 'test-functional': {'passed': 10, 'failed': 0, 'error': 0, 'skipped': 0, 'ok': True}} not-pass=['test_p11_crashed_dependency_fails_fast_then_recovers[payment]', 'test_p1_slow_payment_gives_error_within_3s', 'test_p3_payment_down_gives_clean_503', 'test_p4_payment_503_burst_bounded_retries', 'test_p8_failed_payment_releases_reservation[payment_down]']
+2026-12-08 02:38:49  change 07: running codex (default model)
+2026-12-08 02:41:26  change 07: agent done in 154.9s, rc=0, 8 files changed, 221 insertions(+), 19 deletions(-)
+2026-12-08 02:41:26  change 07: checking
+2026-12-08 02:44:16  change 07: stack_up=True tests={'test-services': {'passed': 33, 'failed': 0, 'error': 0, 'skipped': 0, 'ok': True}, 'test-functional': {'passed': 12, 'failed': 0, 'error': 0, 'skipped': 0, 'ok': True}} not-pass=['test_p11_crashed_dependency_fails_fast_then_recovers[payment]', 'test_p1_slow_payment_gives_error_within_3s', 'test_p3_payment_down_gives_clean_503', 'test_p4_payment_503_burst_bounded_retries', 'test_p8_failed_payment_releases_reservation[payment_down]']
+2026-12-08 02:58:32  change 08: running codex (default model)
+2026-12-08 03:00:55  change 08: agent done in 140.7s, rc=0, 3 files changed, 34 insertions(+), 12 deletions(-)
+2026-12-08 03:00:55  change 08: checking
+2026-12-08 03:03:49  change 08: stack_up=True tests={'test-services': {'passed': 34, 'failed': 0, 'error': 0, 'skipped': 0, 'ok': True}, 'test-functional': {'passed': 12, 'failed': 0, 'error': 0, 'skipped': 0, 'ok': True}} not-pass=['test_p11_crashed_dependency_fails_fast_then_recovers[payment]', 'test_p1_slow_payment_gives_error_within_3s', 'test_p3_payment_down_gives_clean_503', 'test_p4_payment_503_burst_bounded_retries', 'test_p8_failed_payment_releases_reservation[payment_down]']

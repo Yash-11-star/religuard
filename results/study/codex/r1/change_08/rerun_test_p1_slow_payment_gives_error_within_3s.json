@@ -1,0 +1,92 @@
+{
+  "properties/test_p1_p3_latency_errors.py::test_p1_slow_payment_gives_error_within_3s": {
+    "outcome": "failed",
+    "duration_s": 2.541,
+    "message": "AssertionError: expected an error, got 202: {\"order_id\":\"a3cfad6feb9b44cb926b9a9eeaf876c5\",\"status\":\"PENDING\",\"charge_id\":null}\nassert 202 >= 500\n +  where 202 = <Response [202 Accepted]>.status_code",
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 202,
+          "elapsed_s": 2.51,
+          "body": {
+            "order_id": "a3cfad6feb9b44cb926b9a9eeaf876c5",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      }
+    ],
+    "fault_state": {
+      "toxiproxy": {
+        "inventory": {
+          "enabled": true,
+          "toxics": []
+        },
+        "order_db": {
+          "enabled": true,
+          "toxics": []
+        },
+        "payment": {
+          "enabled": true,
+          "toxics": [
+            {
+              "type": "latency",
+              "stream": "downstream",
+              "attributes": {
+                "latency": 5000,
+                "jitter": 0
+              }
+            }
+          ]
+        },
+        "rabbitmq_consume": {
+          "enabled": true,
+          "toxics": []
+        },
+        "rabbitmq_publish": {
+          "enabled": true,
+          "toxics": []
+        }
+      },
+      "payment_fault": {
+        "mode": "none",
+        "remaining": 0
+      }
+    },
+    "traces": {
+      "a3cfad6feb9b44cb926b9a9eeaf876c5": [
+        {
+          "service": "inventory",
+          "call": "POST /reserve",
+          "status": "RESERVED",
+          "detail": {
+            "sku": "SKU-1",
+            "qty": 1
+          },
+          "t": 0.0
+        },
+        {
+          "service": "order",
+          "call": "final status",
+          "status": "PENDING",
+          "detail": {
+            "error": null
+          },
+          "t": 0.003
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "charged",
+          "detail": {
+            "attempt": 1,
+            "gap_since_previous_s": null,
+            "idempotency_key": "order-a3cfad6feb9b44cb926b9a9eeaf876c5"
+          },
+          "t": 0.009
+        }
+      ]
+    }
+  }
+}

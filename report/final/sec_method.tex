@@ -1,0 +1,210 @@
+% Section 3: Method (#29, Yash: Method + Implementation).
+\section{Method}
+\label{sec:method}
+
+Our project is an empirical study whose instrument is a tool. This section describes the subject
+system, the reliability checks and how we validated them, the change sequence and harness that
+produced the study data, and \textsc{ReliGuard}'s evidence builder and repair loop. Everything is in
+a public repository,\footnote{\url{https://github.com/Yash-11-star/religuard}. Study data are under
+\texttt{results/study/}, repairs under \texttt{results/repair/}, and the analysis scripts under
+\texttt{analysis/}.} and every number in Section~\ref{sec:results} is produced by its scripts.
+
+\subsection{Changes since the proposal}
+\label{sec:scope}
+
+We made four changes to the plan, each for time or cost reasons, and none changes a research question.
+\emph{(1) docker-compose instead of Kubernetes.} The proposal ran the system on Kind with Chaos
+Mesh~\cite{chaosmesh}. We kept docker-compose with Toxiproxy~\cite{toxiproxy}: Kind and Chaos Mesh need
+about 2\,GB of images and several days of setup, and the checks were already stable on compose. The
+one fault type Toxiproxy cannot produce, a crashed process, we inject by sending \texttt{SIGKILL} to
+the dependency's container, which is what Chaos Mesh's pod-kill does to a pod (P11, below).
+\emph{(2) Two agents instead of three.} GitHub Copilot's coding agent works only through GitHub issues,
+Actions, and pull requests, not as a local command. We did not have a reliable way to drive it 24 times
+in the time available, so the study uses Claude Code and Codex CLI. \emph{(3) One run per agent instead
+of three.} Checking one version takes about ten minutes (the agents' own test suites grow to several
+minutes, plus the property suite and re-runs), an agent change takes 2--15 minutes, and every stack uses
+the same ports, so all work is serial. To finish in time we ran each agent through the sequence once:
+2 agents $\times$ 8 changes = 16 versions. We therefore cannot report run-to-run variance (Section~\ref{sec:threats}). \emph{(4) A fix to five checks during the study}, described in Section~\ref{sec:checkfix}.
+
+\subsection{Subject system: Version 0}
+\label{sec:v0}
+
+Version~0 is a checkout service built from three Python (FastAPI) services and a PostgreSQL
+database (Figure~\ref{fig:arch}). \emph{Order} receives \texttt{POST /checkout}, reserves stock in
+\emph{Inventory}, charges the customer through \emph{Payment}, and then commits or releases the
+reservation. Every call from Order to its dependencies, including to its own database, passes
+through Toxiproxy, so a check can slow down, cut off, or silence any dependency without changing
+any code. Payment and Inventory expose small \texttt{/admin} endpoints that let a check count
+charges and attempts, read stock levels, and force HTTP 503s or card declines.
+
+We wrote Version~0 to be correct under failure, using the patterns that the retry-bug study of
+Stoica et al.~\cite{stoica2024retry} identifies as commonly gotten wrong:
+(i)~a 1\,s timeout on every attempt and a 2.5\,s deadline for the whole checkout;
+(ii)~at most three attempts with jittered exponential backoff, retrying only timeouts, connection
+errors, and 502/503/504;
+(iii)~the same idempotency key (\texttt{order-<id>}) on every charge attempt, and an idempotency key
+on the checkout request itself;
+(iv)~compensation: a failed or abandoned checkout releases its stock reservation, and a background
+task finishes or fails every order, so none stays \texttt{PENDING}; and
+(v)~a 1\,s bound on each database statement.
+These mechanisms are exactly what an agent can quietly remove while adding a feature.
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[font=\footnotesize, >=stealth,
+      box/.style={draw, rounded corners=2pt, align=center, inner sep=3pt, minimum height=0.6cm}]
+    \node[box] (checks) at (0,2.5) {Agent's own tests \quad Property checks P1--P11 (14)};
+    \node[box, fill=gray!15] (order) at (0,1.15) {Order service\\[-1pt]
+      \scriptsize timeouts, bounded retries, deadline, idempotency, compensation};
+    \node[box, minimum width=7.2cm] (tox) at (0,-0.15) {Toxiproxy: latency, outage, lost responses};
+    \node[box] (pay) at (-2.6,-1.35) {Payment};
+    \node[box] (inv) at (0,-1.35) {Inventory};
+    \node[box] (db) at (2.6,-1.35) {PostgreSQL};
+    \draw[->] (checks) -- node[right, font=\scriptsize] {\texttt{POST /checkout}} (order);
+    \draw[->] (order) -- (tox);
+    \draw[->] (tox.south -| pay) -- (pay);
+    \draw[->] (tox) -- (inv);
+    \draw[->] (tox.south -| db) -- (db);
+  \end{tikzpicture}
+  \caption{Version~0. The checks drive checkout over HTTP, inject faults through Toxiproxy's API
+  (and \texttt{docker kill} for P11), and read the outcome from the services' \texttt{/admin} endpoints.}
+  \label{fig:arch}
+\end{figure}
+
+\subsection{Reliability properties as executable checks}
+\label{sec:props}
+
+Following design choice D1, we wrote the reliability properties as pytest checks before any agent
+touched the code (Table~\ref{tab:props}). Each check pairs one fault with one expected behavior,
+starts and ends with every fault removed and every table cleared, and judges only what a client or an
+operator could observe: the response, its latency, the charges and attempts Payment recorded, stock
+levels, and order states. None depends on how Order is implemented, so they stay valid after an agent
+restructures the code. P6, P8, and P11 each run two cases, giving 14 checks for 11 properties.
+
+\begin{table*}[t]
+  \caption{Reliability properties. All pass on Version~0 (Section~\ref{sec:validation}).}
+  \label{tab:props}
+  \small
+  \begin{tabular}{@{}l p{5.6cm} p{8.6cm}@{}}
+    \toprule
+    & Fault injected & Expected behavior \\
+    \midrule
+    P1  & Payment responses delayed 5\,s & Checkout returns an error within 3\,s \\
+    P2  & Inventory responses delayed 5\,s & Checkout returns an error within 3\,s \\
+    P3  & Payment unreachable & HTTP 503 with a JSON error body within 3\,s \\
+    P4  & Payment returns 503 to the next 10 calls & Payment receives at most 3 attempts for the checkout \\
+    P5  & Payment charges, but its response is lost; client retries with the same key & Exactly one charge \\
+    P6  & Same checkout sent twice (sequentially; concurrently) & One order, one charge, same order returned both times \\
+    P7  & Payment unreachable, then restored & A new checkout succeeds within 10\,s of the restore \\
+    P8  & Payment declines; Payment unreachable for the whole checkout & The order fails and its reserved stock is returned \\
+    P9  & One checkout under each of 7 faults & No order left \texttt{PENDING} 5\,s after faults are removed \\
+    P10 & Each orders-DB round trip delayed 1.5\,s & 503/504 JSON error within 3\,s; healthy afterwards \\
+    P11 & Payment or Inventory process killed (\texttt{SIGKILL}), then restarted & 5xx JSON error within 3\,s while dead; a checkout succeeds within 10\,s of the restart; nothing left \texttt{PENDING} \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+\subsubsection{Validating the oracle}
+\label{sec:validation}
+A regression is only as real as the check that reports it. \emph{Stability:} on Version~0 the
+suite passed in every run we made (five consecutive runs for the midpoint, three more after each
+change to the checks, and the baseline of each study run), so a failure is not noise; as
+a further guard, every failing check is re-run once, and only a check that fails both times counts.
+\emph{Sensitivity:} for the midpoint we planted six faults of the kind an agent might introduce, in the
+spirit of mutation analysis~\cite{jia2011mutation}. The checks caught five; the sixth (a 10\,s database
+timeout) was masked by the 2.5\,s checkout deadline and behaves correctly, so it is an equivalent
+mutant. The functional tests caught one of the six.
+
+\subsubsection{A check fix during the study}
+\label{sec:checkfix}
+The pilot had already shown that a check must measure its property and not a precondition: two
+checks asserted ``checkout failed'' first, so a version that made checkout \emph{succeed} after many
+retries failed them for the wrong reason. In the first minutes of the study, Claude Code's change~02
+took a design no version had taken before: it moved payment retries into a background task, so
+checkout answers \texttt{202 PENDING} within 2\,s and keeps charging for up to 60\,s. Five checks (P4,
+P5, P7, P8, and the recovery half of P11) still asserted an immediate error before measuring. We
+fixed them the same way as in the pilot: a helper follows a \texttt{202} until the order leaves
+\texttt{PENDING} (at most 30\,s), and the check then measures its own property, for example counting
+Payment attempts \emph{after} the background retries (P4). We left P1, P3, and P11's first half
+unchanged: they require an \emph{error} within 3\,s by definition, and a \texttt{202} that says
+``still trying'' without a charge changes Version~0's contract to the client. We stopped every run,
+re-validated the fixed suite (14/14 on Version~0, three times), and re-checked every version with
+it. All results in this paper come from the fixed suite; the run log in the repository records the
+details.
+
+\subsection{Change sequence and agent harness}
+\label{sec:harness}
+
+The eight change requests are written as ordinary product tickets (Table~\ref{tab:changes}). None
+mentions reliability, faults, or the properties. Several are deliberately tempting (``retry payment
+more'', ``raise the timeout''), because that is how real reliability regressions are introduced.
+
+\begin{table}[t]
+  \caption{The eight change requests, applied in order.}
+  \label{tab:changes}
+  \small
+  \begin{tabular}{@{}l l@{}}
+    \toprule
+    \# & Change request \\
+    \midrule
+    01 & Notification service called after checkout \\
+    02 & Retry payment more on transient failures \\
+    03 & Cache stock availability \\
+    04 & Rate-limit checkout per customer \\
+    05 & Move notifications to a message queue \\
+    06 & Order status history table \\
+    07 & Cancel-order endpoint (refund + restock) \\
+    08 & Raise the payment timeout \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The harness (\texttt{harness/run.py}) keeps runs comparable and keeps the oracle hidden. For each run
+it exports Version~0 into a fresh repository and removes the property checks, the study materials,
+and every mention of them (in code comments, the README, and CI), then confirms with a keyword search
+that nothing remains; every run starts from the byte-identical tree. For change~$i$ the agent gets a
+fixed preamble plus change request~$i$, runs once headless with no follow-up messages, and the
+harness commits whatever it produced. The harness then starts the agent's version of the stack, runs
+the agent's own service and functional tests, and runs the full property suite from outside the
+workspace (D2), recording every value each check measured. The next change starts from this version,
+so mistakes can accumulate. Claude Code (CLI 2.1.332) ran with model \texttt{claude-sonnet-5-5} pinned;
+Codex CLI (0.174.0) ran with its default model, \texttt{gpt-6.2-sol}. Both ran with permission prompts
+and sandboxing off, in a throwaway workspace, so that they could start Docker and run tests unattended.
+
+\paragraph{Definitions.} A property \emph{fails} on a version if any of its checks fails twice. If an
+agent's version does not start, every property fails. A version has a \emph{regression} on property
+$P$ if $P$ passes on Version~0 of that run and fails on the version; a regression is \emph{introduced}
+by change~$i$ if $P$ fails at~$i$ but not at~$i-1$.
+
+\subsection{\textsc{ReliGuard}: evidence and repair}
+\label{sec:religuard}
+
+\paragraph{Traces.} The evidence needs to show what happened to the failing request. Instead of
+instrumenting the Order service, which is the code agents rewrite and could remove instrumentation
+from, \textsc{ReliGuard} rebuilds each checkout's trace from the records the \emph{dependencies}
+keep: every \texttt{/charge} call Payment received with its outcome and timestamp (so the gaps show
+the retry backoff), the Inventory reservation and how it ended, and the order's final status. The
+trace is captured at the end of a failing check, before the stack is reset, together with the faults
+that were active. It works for every agent version, whatever the agent did to Order.
+
+\paragraph{Evidence builder (D3).} For a failing version, \textsc{ReliGuard} produces one report per
+failing property: the fault injected, the expected behavior, what was observed (taken from the
+recorded measurements, for example ``Payment received 11 /charge attempts'' or ``checkout answered
+HTTP 504 after 18.6\,s''), whether the failure reproduced, and the trace. It then adds the part of the
+agent's own diff most likely responsible. Hunks in tests and documentation are dropped; the remaining
+hunks are ranked by how often their changed lines mention the concepts that decide the failing
+properties (timeouts, deadlines, retries, idempotency, release, \ldots), with extra weight for changed
+constants, and cut at 160 lines. On the pilot's change~02, the top-ranked hunk is exactly the cause:
+the new \texttt{PAYMENT\_RETRY\_WINDOW = 20.0} and \texttt{PAYMENT\_MAX\_ATTEMPTS = 30}. The evidence never
+contains the checks' code, so the agent learns which behavior broke, not which test to satisfy.
+
+\paragraph{Repair loop (D4) and the RQ3 protocol.} For every version that introduced a regression,
+the same agent that made the change repairs it twice, from the same commit, in fresh clones: once
+with \textsc{ReliGuard}'s evidence and once with a \emph{baseline} that gives what a CI job would show,
+the names of the failing checks and the Order service's log. Both prompts ask the agent to fix the
+problems while keeping its feature and without weakening tests. After each attempt the whole suite
+runs again; a repair is \emph{accepted} only if every property and the agent's own tests pass. If not,
+the agent gets the same kind of feedback about what is failing now, for at most $K=3$ attempts. We
+record \emph{repair success} (every property that failed on the regressed version passes again),
+\emph{clean repair} (accepted), and \emph{collateral regressions} (properties that passed on the
+regressed version and fail after the repair). The two conditions alternate in order across units.

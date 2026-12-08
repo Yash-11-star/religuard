@@ -1,0 +1,63 @@
+% Sections 5-7: Discussion, Threats to Validity, Conclusion (#29).
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{``All tests pass'' was the wrong acceptance criterion.}
+Every version that introduced a new regression mechanism in our study (change~02 for both agents, change~08 for Claude Code) passed all of the agent's own tests
+(Section~\ref{sec:rq1}). The agents did not ignore reliability; both added tests for the behavior
+they built. They tested the feature they were asked for, under the conditions they imagined, and no
+test of theirs ever made a dependency slow, unreachable, or dead. A reviewer who accepts a change
+because CI is green would have accepted every regression we found. For teams that let agents maintain
+services, this argues for a fault-injection stage in CI with properties written by people, kept
+outside the agent's workspace, and re-run in full after every change (our D1 and D2).
+
+\paragraph{One tempting ticket did most of the damage, in the same way for both agents.}
+Change~02 asked for payment to ``be retried more'' so that transient failures do not lose orders.
+Both agents, independently, solved it the same way: they moved payment into a background task that
+keeps retrying for tens of seconds and made checkout answer \texttt{202 PENDING} instead of an error.
+That one design choice broke five properties at once, because it removes the three guarantees
+Version~0 combined: a bounded answer time, a bounded number of attempts, and prompt compensation when
+payment fails. Nothing in the ticket asked to give those up; a fix that retries more \emph{within} the
+2.5\,s deadline, or that keeps a cap on background attempts, would have met the ticket and kept every
+property. This is the
+pattern H2 predicted: a new limit (a retry window) not connected to the existing end-to-end budget.
+
+\paragraph{Regressions persisted.}
+Once introduced, regressions stayed: no later change in the sequence asked for anything near the
+payment path, and no agent went back to it. The sequence never ``healed'' a regression except
+through flakiness at the edge of a bound (Section~\ref{sec:rq1}). If an agent maintains a service for
+weeks, a regression introduced on day two is still there on day thirty unless something checks.
+
+\paragraph{Evidence or a log?}
+Both feedback conditions name the failing checks, so in our runs both usually led the agent to the
+problem. Section~\ref{sec:rq3} reports where they differed. With so few regressed versions the
+comparison is descriptive, not a test of H3.
+
+\section{Threats to Validity}
+\label{sec:threats}
+
+\emph{Construct validity.} A regression is defined by our checks. We validated them for stability
+(Version~0 passes in every run) and sensitivity (5/6 planted faults), re-run every failing check once
+to rule out noise, and fixed five checks during the study when a new design made them fail for the
+wrong reason (Section~\ref{sec:checkfix}); we kept P1, P3 and the first half of P11 strict, and a
+reader who treats a fast \texttt{202 PENDING} as acceptable would count fewer regressions on change~02
+(P4, P8 and the recovery half of P11 would remain). Checks near a time bound can be flaky: one
+apparent re-introduction in our data is a carry-over that passed its re-run once.
+\emph{Internal validity.} The agents never saw the checks (the harness removes them and every mention
+of them), ran with identical prompts and no human edits, and started from byte-identical trees. Both agents,
+however, ran with the operator's user-level configuration (Codex loaded installed skills and
+memories; its transcripts show a ``Superpowers'' workflow), which a replication should isolate. The
+host slept during runs; processes were paused, not killed, and no data was lost.
+\emph{External validity.} We studied one subject system that we wrote, two agents at fixed versions,
+eight changes, and a single run per agent. One run means we cannot separate an agent's tendencies from
+chance; the agreement between two different agents on change~02 is the strongest result we have,
+precisely because it does not depend on one run. GitHub Copilot's coding agent was not run. We release
+the system, prompts, checks, harness, and all transcripts so that the study can be repeated with more
+runs, agents, and systems.
+\emph{Root causes.} The root-cause labels in this paper were assigned by one author; the second,
+independent labelling and its Cohen's kappa planned in our protocol are not yet done.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+%CONCLUSION%

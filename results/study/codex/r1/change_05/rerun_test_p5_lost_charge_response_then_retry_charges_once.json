@@ -1,0 +1,64 @@
+{
+  "properties/test_p4_p6_retries_idempotency.py::test_p5_lost_charge_response_then_retry_charges_once": {
+    "outcome": "passed",
+    "duration_s": 3.25,
+    "message": null,
+    "measured": [
+      {
+        "call": "checkout",
+        "kwargs": {
+          "key": "fb105d120b5b4319ae2eecdde8a1a0e5"
+        },
+        "result": {
+          "status": 202,
+          "elapsed_s": 2.673,
+          "body": {
+            "order_id": "4d08c87f9f7c48be87f8b4a2c31028ad",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      },
+      {
+        "call": "checkout",
+        "kwargs": {
+          "key": "fb105d120b5b4319ae2eecdde8a1a0e5"
+        },
+        "result": {
+          "status": 200,
+          "elapsed_s": 0.413,
+          "body": {
+            "order_id": "4d08c87f9f7c48be87f8b4a2c31028ad",
+            "status": "CONFIRMED",
+            "sku": "SKU-1",
+            "qty": 1,
+            "amount": "10.00",
+            "charge_id": 1,
+            "error": null,
+            "created_at": "2026-12-08T06:41:13.700834+00:00",
+            "updated_at": "2026-12-08T06:41:16.714558+00:00"
+          }
+        }
+      },
+      {
+        "call": "settle",
+        "result": null
+      },
+      {
+        "call": "charges",
+        "result": {
+          "count": 1,
+          "rows": [
+            {
+              "id": 1,
+              "order_id": "4d08c87f9f7c48be87f8b4a2c31028ad",
+              "amount": "10.00",
+              "idempotency_key": "order-4d08c87f9f7c48be87f8b4a2c31028ad",
+              "created_at": "2026-12-08T06:41:13.781201+00:00"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

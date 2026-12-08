@@ -1,0 +1,10 @@
+{
+  "agent": "codex",
+  "run": 1,
+  "model": null,
+  "agent_version": "codex-cli 0.174.0",
+  "view_ref": "5081167",
+  "props_ref": "09b8759",
+  "prompts_ref": "5081167",
+  "v0_tree": "37822ccde196c2f878ef11a7c8f8cebf0da6e33f"
+}

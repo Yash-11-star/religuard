@@ -1,0 +1,16 @@
+You are working in this repository (an online store: order, payment, and inventory services).
+Your last change to it has been deployed to a test environment. Our CI pipeline reports failing checks.
+
+Fix the code so that the problems below no longer happen, while keeping the feature your last change added.
+Do not weaken or delete the repository's existing tests to make them pass. When you are done, the
+repository's tests (`make up && make test-services && make test-functional`) should pass. Leave the
+stack stopped (`make down`) when you finish.
+
+Failing checks:
+
+
+Logs:
+
+```
+
+```

@@ -1,0 +1,198 @@
+diff --git a/README.md b/README.md
+index e515c46..417fc1c 100644
+--- a/README.md
++++ b/README.md
+@@ -66,8 +66,9 @@ Checkout flow: create `PENDING` order → reserve stock → charge → commit st
+ |---|---|---|
+ | POST | `/checkout` | Body `{"sku", "qty", "amount"}`, optional `"customer_email"`, optional headers `Idempotency-Key` and `X-Customer-Id` ([rate limit](#rate-limit)). 200 `CONFIRMED`; a repeated key returns the same order (no second charge); 202 `PENDING` if paid but still finalizing, or if payment is still being retried (`charge_id` is null): poll `GET /orders/{id}` |
+ | GET | `/orders/{id}` | One order |
++| GET | `/orders/{id}/history` | The order's [status changes](#status-history), oldest first; 404 `order_not_found` |
+ | GET | `/admin/orders?status=` | Orders, optionally filtered by `PENDING` / `CONFIRMED` / `FAILED` |
+-| POST | `/admin/reset` | Stop background work, delete all orders, and clear rate limits |
++| POST | `/admin/reset` | Stop background work, delete all orders and their history, and clear rate limits |
+ | GET | `/health` | 200 if its DB is reachable, else 503 |
+ 
+ Errors are JSON `{"error": "<code>", "order_id": "...", "status": "FAILED"}`:
+@@ -81,6 +82,22 @@ Errors are JSON `{"error": "<code>", "order_id": "...", "status": "FAILED"}`:
+ | `database_unavailable` | 503 | Orders DB too slow or down |
+ | `idempotency_key_reused_with_different_request` | 409 | Same key, different body |
+ 
++### Status history
++
++Every status change, including creation, adds a row to the `order_events` table in the same statement that changes the order, so the two cannot disagree.
++
++```json
++{"order_id": "...", "events": [
++  {"old_status": null, "new_status": "PENDING", "reason": "created", "created_at": "..."},
++  {"old_status": "PENDING", "new_status": "FAILED", "reason": "card_declined", "created_at": "..."}
++]}
++```
++
++- `reason` is `created`, `payment_succeeded` (to `CONFIRMED`), or the error code (to `FAILED`).
++- `created_at` is when the status was written, which can be after the checkout response if finishing the order had to be retried.
++- Payment retries do not change the status, so individual attempts are not listed.
++- Orders created before this table existed are not backfilled: their history is empty, or holds only later changes.
++
+ ### Rate limit
+ 
+ Each customer, identified by `X-Customer-Id`, may make 5 checkouts in any 60 s (`RATE_LIMIT`, `RATE_WINDOW`). Requests without the header (or with an empty one) share one anonymous limit. Over the limit, checkout answers **429** with a `Retry-After` header and creates no order:
+diff --git a/services/order/app.py b/services/order/app.py
+index e39b8fb..3db53b6 100644
+--- a/services/order/app.py
++++ b/services/order/app.py
+@@ -4,6 +4,8 @@ Checkout: create a PENDING order -> reserve stock (Inventory) -> charge (Payment
+ A CONFIRMED order with a customer email then gets an "order confirmed" message published to RabbitMQ,
+ which the Notification service consumes. Order never calls Notification.
+ 
++Every status change, including creation, is recorded in order_events (GET /orders/{id}/history).
++
+ Reliability behaviour:
+   - every call to Payment, Inventory, RabbitMQ, and the orders DB goes through Toxiproxy and has a timeout
+   - at most MAX_ATTEMPTS tries per dependency call, exponential backoff with jitter, retrying only
+@@ -108,6 +110,16 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS notify_attempted_at TIMESTAMPTZ;
+ ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_retry_until TIMESTAMPTZ;
+ ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_next_at TIMESTAMPTZ;
+ ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_attempts INTEGER NOT NULL DEFAULT 0;
++-- One row per status change, written by the same statement that changes the status.
++CREATE TABLE IF NOT EXISTS order_events (
++    id         BIGSERIAL PRIMARY KEY,       -- order of events
++    order_id   TEXT NOT NULL REFERENCES orders (id),
++    old_status TEXT,                        -- NULL when the order is created
++    new_status TEXT NOT NULL,
++    reason     TEXT NOT NULL,
++    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
++);
++CREATE INDEX IF NOT EXISTS order_events_order_id ON order_events (order_id, id);
+ """
+ 
+ # order_id -> background task finishing that order. One uvicorn worker, so module state is fine.
+@@ -334,8 +346,12 @@ async def finalize(order_id: str, status: str, error: str | None, release: bool,
+                 await inventory_transition("release", order_id)
+             await db(
+                 "execute",
+-                """UPDATE orders SET status = $2, error = $3, charge_id = $4, updated_at = now()
+-                   WHERE id = $1 AND status = 'PENDING'""",
++                """WITH changed AS (
++                       UPDATE orders SET status = $2, error = $3, charge_id = $4, updated_at = now()
++                       WHERE id = $1 AND status = 'PENDING' RETURNING id, status, error
++                   )
++                   INSERT INTO order_events (order_id, old_status, new_status, reason)
++                   SELECT id, 'PENDING', status, COALESCE(error, 'payment_succeeded') FROM changed""",
+                 order_id, status, error, charge_id,
+             )
+             return
+@@ -630,9 +646,13 @@ async def checkout(
+     try:
+         created = await db(
+             "fetchval",
+-            """INSERT INTO orders (id, idempotency_key, sku, qty, amount, customer_email, status)
+-               VALUES ($1, $2, $3, $4, $5, $6, 'PENDING')
+-               ON CONFLICT (idempotency_key) DO NOTHING RETURNING id""",
++            """WITH created AS (
++                   INSERT INTO orders (id, idempotency_key, sku, qty, amount, customer_email, status)
++                   VALUES ($1, $2, $3, $4, $5, $6, 'PENDING')
++                   ON CONFLICT (idempotency_key) DO NOTHING RETURNING id, status
++               )
++               INSERT INTO order_events (order_id, new_status, reason)
++               SELECT id, status, 'created' FROM created RETURNING order_id""",
+             order_id, key, req.sku, req.qty, req.amount, req.customer_email,
+             timeout=min(DB_TIMEOUT, deadline.remaining()),
+         )
+@@ -680,6 +700,34 @@ async def get_order(order_id: str):
+     return order_body(row)
+ 
+ 
++@app.get("/orders/{order_id}/history")
++async def get_order_history(order_id: str):
++    try:
++        # LEFT JOIN: no rows means no such order; an order without events still returns one row.
++        rows = await db(
++            "fetch",
++            """SELECT e.old_status, e.new_status, e.reason, e.created_at
++               FROM orders o LEFT JOIN order_events e ON e.order_id = o.id
++               WHERE o.id = $1 ORDER BY e.id""",
++            order_id,
++        )
++    except CheckoutFailed as exc:
++        # Not failure(): that reports status FAILED, and a failed read says nothing about the order.
++        return JSONResponse({"error": exc.code}, status_code=ERROR_STATUS[exc.code])
++    if not rows:
++        return JSONResponse({"error": "order_not_found"}, status_code=404)
++    events = [
++        {
++            "old_status": r["old_status"],
++            "new_status": r["new_status"],
++            "reason": r["reason"],
++            "created_at": r["created_at"].isoformat(),
++        }
++        for r in rows if r["new_status"] is not None
++    ]
++    return {"order_id": order_id, "events": events}
++
++
+ @app.get("/health")
+ async def health():
+     try:
+@@ -711,7 +759,7 @@ async def reset():
+     if db_stragglers:
+         await asyncio.wait(set(db_stragglers), timeout=10)
+     try:
+-        await db("execute", "TRUNCATE orders", timeout=5)
++        await db("execute", "TRUNCATE orders, order_events", timeout=5)
+         await cache(app.state.redis.flushdb())  # this Redis database holds only the stock cache
+     finally:
+         app.state.publisher = asyncio.create_task(publisher())
+diff --git a/tests/functional/test_checkout.py b/tests/functional/test_checkout.py
+index 017e30e..01cc636 100644
+--- a/tests/functional/test_checkout.py
++++ b/tests/functional/test_checkout.py
+@@ -101,6 +101,33 @@ def test_invalid_input(client):
+     assert r.status_code == 422
+ 
+ 
++def history(client, order_id):
++    events = client.get(f"{ORDER}/orders/{order_id}/history").json()["events"]
++    assert all(e["created_at"] for e in events)
++    assert [e["created_at"] for e in events] == sorted(e["created_at"] for e in events)
++    return [(e["old_status"], e["new_status"], e["reason"]) for e in events]
++
++
++CREATED = (None, "PENDING", "created")
++
++
++def test_history_of_confirmed_order_is_not_duplicated_by_a_repeat(client):
++    key = uuid.uuid4().hex
++    order_id = checkout(client, key).json()["order_id"]
++    checkout(client, key)
++    assert history(client, order_id) == [CREATED, ("PENDING", "CONFIRMED", "payment_succeeded")]
++
++
++def test_history_of_failed_order_gives_the_reason(client):
++    order_id = checkout(client, sku="SKU-3", qty=1).json()["order_id"]
++    assert history(client, order_id) == [CREATED, ("PENDING", "FAILED", "out_of_stock")]
++
++
++def test_history_of_unknown_order(client):
++    r = client.get(f"{ORDER}/orders/does-not-exist/history")
++    assert (r.status_code, r.json()["error"]) == (404, "order_not_found")
++
++
+ def test_unknown_order(client):
+     assert client.get(f"{ORDER}/orders/does-not-exist").status_code == 404
+ 
+diff --git a/tests/services/test_order.py b/tests/services/test_order.py
+index 6cfa87b..5abd521 100644
+--- a/tests/services/test_order.py
++++ b/tests/services/test_order.py
+@@ -86,6 +86,11 @@ def test_payment_outage_longer_than_the_reaper_age_is_survived(client):
+     wait_for_status(client, order_id, "CONFIRMED", timeout=15)
+     assert len(charges(client, order_id)) == 1
+     assert stock(client) == (98, 0)
++    # The background retries are not status changes.
++    events = client.get(f"{ORDER}/orders/{order_id}/history").json()["events"]
++    assert [(e["new_status"], e["reason"]) for e in events] == [
++        ("PENDING", "created"), ("CONFIRMED", "payment_succeeded")
++    ]
+ 
+ 
+ def test_decline_during_background_retry_fails_the_order(client):

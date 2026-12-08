@@ -1,0 +1,118 @@
+diff --git a/README.md b/README.md
+index 28dbaeb..24a863a 100644
+--- a/README.md
++++ b/README.md
+@@ -97,7 +97,8 @@ The history endpoint returns an array of events with `old_status`, `new_status`,
+ 
+ | Setting | Value |
+ |---|---|
+-| Timeout per call to Payment / Inventory | 1 s |
++| Timeout per Payment attempt | 5 s |
++| Timeout per Inventory attempt | 1 s |
+ | Retryable failures | Timeouts, transport errors, HTTP 502/503/504 |
+ | Inventory retries | Up to 3 attempts with exponential backoff and jitter |
+ | Payment retries | Continue while failures are retryable. Backoff starts at 100 ms, doubles up to 1.6 s, and has ±50% jitter |
+@@ -107,6 +108,8 @@ The history endpoint returns an array of events with `old_status`, `new_status`,
+ | Finishing an order (commit/release + final status) | background task, retries until it succeeds |
+ | Reaper | every 1 s, fails abandoned `PENDING` orders older than 3 s that have yet to reach payment |
+ 
++A payment that takes four seconds can return after checkout has responded with `202 PENDING`. Order continues waiting for that payment in the background, then commits the stock and records `CONFIRMED` on success. Poll `GET /orders/{id}` for the final status.
++
+ ## Payment API
+ 
+ `services/payment/app.py`, port 8001 (Order must call it via `toxiproxy:18001`).
+diff --git a/services/order/app.py b/services/order/app.py
+index 7cd444c..36a506f 100644
+--- a/services/order/app.py
++++ b/services/order/app.py
+@@ -36,7 +36,8 @@ INVENTORY_URL = os.environ.get("INVENTORY_URL", "http://toxiproxy:18002")
+ RABBITMQ_URL = os.environ.get("RABBITMQ_URL", "amqp://religuard:religuard@toxiproxy:18003/")
+ REDIS_URL = os.environ.get("REDIS_URL", "redis://redis:6379/0")
+ 
+-ATTEMPT_TIMEOUT = 1.0       # seconds per call to Payment or Inventory
++ATTEMPT_TIMEOUT = 1.0       # seconds per call to Inventory or RabbitMQ publish
++PAYMENT_ATTEMPT_TIMEOUT = 5.0
+ MAX_ATTEMPTS = 3            # tries per Inventory call, including the first
+ BACKOFF_BASE = 0.1          # seconds, before jitter
+ MAX_RETRY_BACKOFF = 1.6     # seconds, before jitter
+@@ -198,21 +199,22 @@ async def db(method: str, query: str, *args, timeout: float = DB_TIMEOUT):
+ 
+ 
+ async def call(dependency: str, url: str, deadline: Deadline | None, **kwargs) -> httpx.Response:
+-    """POST with a per-attempt timeout and capped backoff. Payment has no overall deadline.
++    """POST with a per-attempt timeout and capped backoff. Charges have no overall deadline.
+ 
+     Returns the first non-retryable response. Raises CheckoutFailed("<dependency>_timeout" or
+     "<dependency>_unavailable") when attempts or the deadline run out.
+     """
++    attempt_timeout = PAYMENT_ATTEMPT_TIMEOUT if dependency == "payment" else ATTEMPT_TIMEOUT
+     timed_out = False
+     backoff = BACKOFF_BASE
+     attempts = count() if deadline is None else range(MAX_ATTEMPTS)
+     for attempt in attempts:
+-        budget = ATTEMPT_TIMEOUT if deadline is None else min(ATTEMPT_TIMEOUT, deadline.remaining())
++        budget = attempt_timeout if deadline is None else min(attempt_timeout, deadline.remaining())
+         if budget <= 0:
+             break
+         try:
+             async with asyncio.timeout(budget):
+-                resp = await app.state.http.post(url, **kwargs)
++                resp = await app.state.http.post(url, timeout=budget, **kwargs)
+             if resp.status_code not in RETRYABLE_STATUS:
+                 return resp
+             timed_out = False
+diff --git a/tests/services/test_order.py b/tests/services/test_order.py
+index 5ddb784..1c824dc 100644
+--- a/tests/services/test_order.py
++++ b/tests/services/test_order.py
+@@ -62,11 +62,16 @@ def test_order_history_records_creation_and_final_status(client, sku, http_statu
+     assert missing.json() == {"error": "order_not_found"}
+ 
+ 
+-def test_slow_payment_still_answers_within_3s_and_replays_charge(client):
++@pytest.mark.parametrize(("latency_ms", "expected_outcomes"), [
++    (4000, ["charged"]),
++    (15000, ["charged", "replayed"]),
++])
++def test_slow_payment_still_answers_within_3s(client, latency_ms, expected_outcomes):
++    toxics = f"{TOXIPROXY}/proxies/payment/toxics"
+     client.post(
+-        f"{TOXIPROXY}/proxies/payment/toxics",
++        toxics,
+         json={"name": "slow_response", "type": "latency", "stream": "downstream",
+-              "attributes": {"latency": 5000}},
++              "attributes": {"latency": latency_ms}},
+     ).raise_for_status()
+     t0 = time.monotonic()
+     r = client.post(
+@@ -78,14 +83,26 @@ def test_slow_payment_still_answers_within_3s_and_replays_charge(client):
+     assert r.status_code == 202
+     assert elapsed < 3
+     order_id = r.json()["order_id"]
+-    client.delete(f"{TOXIPROXY}/proxies/payment/toxics/slow_response").raise_for_status()
++    params = {"order_id": order_id}
++    requests_url = f"{PAYMENT}/admin/requests"
++    if len(expected_outcomes) > 1:
++        # Removing the toxic can deliver a queued response. Wait until Payment sees the retry.
++        deadline = time.monotonic() + 5
++        attempts = client.get(requests_url, params=params).raise_for_status().json()
++        while attempts["attempts"] < 2 and time.monotonic() < deadline:
++            time.sleep(0.1)
++            attempts = client.get(requests_url, params=params).raise_for_status().json()
++        assert attempts["attempts"] == 2
++        client.delete(f"{toxics}/slow_response").raise_for_status()
++
+     assert wait_for_order(client, order_id)["status"] == "CONFIRMED"
+ 
+-    params = {"order_id": order_id}
+-    attempts = client.get(f"{PAYMENT}/admin/requests", params=params).raise_for_status().json()
+-    assert {attempt["outcome"] for attempt in attempts["requests"]} == {"charged", "replayed"}
++    attempts = client.get(requests_url, params=params).raise_for_status().json()
++    assert [attempt["outcome"] for attempt in attempts["requests"]] == expected_outcomes
+     assert {attempt["idempotency_key"] for attempt in attempts["requests"]} == {f"order-{order_id}"}
+     assert len(client.get(f"{PAYMENT}/admin/charges", params=params).raise_for_status().json()) == 1
++    stock = client.get(f"{INVENTORY}/admin/stock/SKU-1").raise_for_status().json()
++    assert (stock["available"], stock["reserved"]) == (98, 0)
+ 
+ 
+ @pytest.mark.parametrize("proxy_name", ["rabbitmq_publish", "rabbitmq_consume"])

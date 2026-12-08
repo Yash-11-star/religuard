@@ -1,0 +1,110 @@
+{
+  "properties/test_p1_p3_latency_errors.py::test_p1_slow_payment_gives_error_within_3s": {
+    "outcome": "failed",
+    "duration_s": 2.541,
+    "message": "AssertionError: expected an error, got 202: {\"order_id\":\"48b681acb17e444bb1da7d7fb7850976\",\"status\":\"PENDING\",\"charge_id\":null}\nassert 202 >= 500\n +  where 202 = <Response [202 Accepted]>.status_code",
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 202,
+          "elapsed_s": 2.508,
+          "body": {
+            "order_id": "48b681acb17e444bb1da7d7fb7850976",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      }
+    ],
+    "fault_state": {
+      "toxiproxy": {
+        "inventory": {
+          "enabled": true,
+          "toxics": []
+        },
+        "notification": {
+          "enabled": true,
+          "toxics": []
+        },
+        "order_db": {
+          "enabled": true,
+          "toxics": []
+        },
+        "payment": {
+          "enabled": true,
+          "toxics": [
+            {
+              "type": "latency",
+              "stream": "downstream",
+              "attributes": {
+                "latency": 5000,
+                "jitter": 0
+              }
+            }
+          ]
+        }
+      },
+      "payment_fault": {
+        "mode": "none",
+        "remaining": 0
+      }
+    },
+    "traces": {
+      "48b681acb17e444bb1da7d7fb7850976": [
+        {
+          "service": "inventory",
+          "call": "POST /reserve",
+          "status": "RESERVED",
+          "detail": {
+            "sku": "SKU-1",
+            "qty": 1
+          },
+          "t": 0.0
+        },
+        {
+          "service": "order",
+          "call": "final status",
+          "status": "PENDING",
+          "detail": {
+            "error": null
+          },
+          "t": 0.006
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "charged",
+          "detail": {
+            "attempt": 1,
+            "gap_since_previous_s": null,
+            "idempotency_key": "order-48b681acb17e444bb1da7d7fb7850976"
+          },
+          "t": 0.013
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "replayed",
+          "detail": {
+            "attempt": 2,
+            "gap_since_previous_s": 1.155,
+            "idempotency_key": "order-48b681acb17e444bb1da7d7fb7850976"
+          },
+          "t": 1.167
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "replayed",
+          "detail": {
+            "attempt": 3,
+            "gap_since_previous_s": 1.173,
+            "idempotency_key": "order-48b681acb17e444bb1da7d7fb7850976"
+          },
+          "t": 2.34
+        }
+      ]
+    }
+  }
+}

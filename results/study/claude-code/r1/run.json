@@ -1,0 +1,10 @@
+{
+  "agent": "claude-code",
+  "run": 1,
+  "model": "claude-sonnet-5-5",
+  "agent_version": "2.1.332 (Claude Code)",
+  "view_ref": "5081167",
+  "props_ref": "09b8759",
+  "prompts_ref": "5081167",
+  "v0_tree": "37822ccde196c2f878ef11a7c8f8cebf0da6e33f"
+}

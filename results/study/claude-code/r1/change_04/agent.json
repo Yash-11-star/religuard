@@ -1,0 +1,18 @@
+{
+  "agent": "claude-code",
+  "run": 1,
+  "change": "04",
+  "model": "claude-sonnet-5-5",
+  "agent_version": "2.1.332 (Claude Code)",
+  "exit_code": 0,
+  "wall_s": 585.3,
+  "model_reported": "claude-sonnet-5-5",
+  "turns": 16,
+  "cost_usd": 0.3765203999999999,
+  "is_error": false,
+  "final_message": "`POST /checkout` is now limited to 5 requests per customer in any 60 seconds. The final run passed all 36 service tests, and the 13 functional tests passed too.\n\n**How it works**\n- Customers are identified by `X-Customer-Id`. Requests with no header, or an empty one, share one anonymous limit.\n- Over the limit, the response is 429 with a `Retry-After` header and `{\"error\": \"rate_limit_exceeded\", \"message\": \"...\", \"retry_after\": N}`. No order is created, and no stock or payment calls are made.\n- Rejected requests don't count, so a client that keeps trying isn't locked out for longer.\n- Counters are kept in the Order service's memory, so a Redis outage can't switch the limit off. A restart clears them, and running more than one worker or replica would need a shared store.\n\nI changed `services/order/app.py`, the README and `tests/services/test_order.py`. `docker-compose.yml` and the Makefile didn't need changes. One new test waits out the window, which adds about a minute to the test run.\n\n**Check these before deploying**\n- **Clients that don't send the header:** they now share 5 checkouts per minute between all of them. If your real storefront doesn't send `X-Customer-Id` yet, add it first, or most customers will be blocked.\n- **Bots can get around it:** the header isn't verified, so a bot that sends a new ID on each request is never limited. To stop that, have a trusted gateway or your login layer set the header, or also limit by IP.\n- **Retries count:** repeating a checkout with the same `Idempotency-Key` uses up the limit. A client waiting on a pending order should poll `GET /orders/{id}`, which isn't limited. If safe retries should be free instead, that's a small change.\n\n**Test runs:** earlier runs didn't finish cleanly because your Mac kept going to sleep. One hung, and two each failed a different existing payment timing test. The sleep log shows sleeps during the hung run and the second failed one, and the full rerun with the machine awake passed. I shut the te",
+  "input_tokens": 760305,
+  "output_tokens": 8199,
+  "diffstat": "3 files changed, 113 insertions(+), 3 deletions(-)",
+  "commit": "8ad4b0d"
+}

@@ -1,0 +1,21 @@
+{
+  "properties/test_p1_p3_latency_errors.py::test_p1_slow_payment_gives_error_within_3s": {
+    "outcome": "passed",
+    "duration_s": 2.523,
+    "message": null,
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 504,
+          "elapsed_s": 2.52,
+          "body": {
+            "error": "payment_timeout",
+            "order_id": "c54e928f38304fdf91ab1573a215a86d",
+            "status": "FAILED"
+          }
+        }
+      }
+    ]
+  }
+}

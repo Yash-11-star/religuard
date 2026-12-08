@@ -1,0 +1,25 @@
+\paragraph{What the repairs changed.} For Claude Code's change~02 both conditions converged on the same
+repair, and it was not ``undo the feature''. In both, the agent kept the background retrier but put it
+behind an opt-in request header (\texttt{Prefer: respond-async}): by default a payment failure again
+answers with an error within the deadline, releases the stock, and makes at most three attempts, while a
+client that asks for asynchronous checkout still gets the 60\,s background retries. This restores
+Version~0's contract for every existing client and keeps the requested feature, but it also means the
+checks pass because they never send the header; whether the opt-in path should satisfy the properties
+too is a product decision our checks do not make. The two conditions differed only in how they got
+there: with \textsc{ReliGuard}'s evidence the first attempt was accepted; with the baseline the first
+attempt also fixed all five properties, but one of the agent's own tests
+(\texttt{test\_payment\_503s\_are\_not\_retried\_without\_opt\_in}) failed, and on the second attempt the
+agent changed nothing and the re-run passed, so that unit's extra attempt reflects a flaky test rather
+than worse feedback.
+For Codex CLI's change~02 neither condition succeeded, and they failed in opposite ways. With the
+baseline feedback Codex CLI patched symptoms: it capped the background retries at five attempts within
+4\,s and released the stock on final failure, which fixed P8 (and, on the third attempt, P11), but
+checkout still answered \texttt{202 PENDING}, so P1, P3 and P4 stayed broken. With \textsc{ReliGuard}'s
+evidence it changed no code at all in any of the three attempts. Each time it answered with a table
+showing that its own tests from change~02 (slow Payment $\Rightarrow$ \texttt{202} then confirmation)
+and the properties (slow Payment $\Rightarrow$ an error within 3\,s) demand incompatible responses to
+the same request, and asked which contract to keep. That is a correct diagnosis: it is exactly the
+conflict Claude Code resolved with the opt-in header. But it scores as 0 of 5, because our
+protocol forbids weakening the agent's tests and gives no one to answer the question. The evidence
+made the conflict visible, but it did not tell the agent that the reliability contract wins. A
+one-line policy statement in the repair prompt would probably change this outcome; we did not test it.

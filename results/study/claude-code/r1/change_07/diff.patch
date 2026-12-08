@@ -1,0 +1,586 @@
+diff --git a/README.md b/README.md
+index 417fc1c..5fee925 100644
+--- a/README.md
++++ b/README.md
+@@ -66,8 +66,9 @@ Checkout flow: create `PENDING` order → reserve stock → charge → commit st
+ |---|---|---|
+ | POST | `/checkout` | Body `{"sku", "qty", "amount"}`, optional `"customer_email"`, optional headers `Idempotency-Key` and `X-Customer-Id` ([rate limit](#rate-limit)). 200 `CONFIRMED`; a repeated key returns the same order (no second charge); 202 `PENDING` if paid but still finalizing, or if payment is still being retried (`charge_id` is null): poll `GET /orders/{id}` |
+ | GET | `/orders/{id}` | One order |
++| POST | `/orders/{id}/cancel` | [Cancel](#cancelling-an-order) a confirmed order |
+ | GET | `/orders/{id}/history` | The order's [status changes](#status-history), oldest first; 404 `order_not_found` |
+-| GET | `/admin/orders?status=` | Orders, optionally filtered by `PENDING` / `CONFIRMED` / `FAILED` |
++| GET | `/admin/orders?status=` | Orders, optionally filtered by `PENDING` / `CONFIRMED` / `FAILED` / `CANCELLING` / `CANCELLED` |
+ | POST | `/admin/reset` | Stop background work, delete all orders and their history, and clear rate limits |
+ | GET | `/health` | 200 if its DB is reachable, else 503 |
+ 
+@@ -82,6 +83,23 @@ Errors are JSON `{"error": "<code>", "order_id": "...", "status": "FAILED"}`:
+ | `database_unavailable` | 503 | Orders DB too slow or down |
+ | `idempotency_key_reused_with_different_request` | 409 | Same key, different body |
+ 
++### Cancelling an order
++
++`POST /orders/{id}/cancel` (no body) refunds the payment in full and puts the stock back: `CONFIRMED` → `CANCELLING` → refund → restock → `CANCELLED`.
++
++| Order is | Response |
++|---|---|
++| `CONFIRMED` | 200 with the order, now `CANCELLED`; 202 with `CANCELLING` if Payment or Inventory could not finish in time |
++| `CANCELLING` / `CANCELLED` | Same as above, so repeating the request is safe: one refund, one restock |
++| `PENDING` | 409 `order_pending`: the outcome is not known yet. Poll, then cancel once `CONFIRMED` |
++| `FAILED` | 409 `order_failed`: there is nothing to cancel |
++| unknown | 404 `order_not_found` |
++
++- `CANCELLING` is saved before anything is undone and cannot be reverted. A background task retries until both steps succeed, including after an Order restart. A refusal (not just an outage) is logged and retried too, so an order stuck in `CANCELLING` needs a look at the Order logs.
++- If the database fails, the request answers 503 `database_unavailable`; repeat it.
++- A confirmation email not yet published when the order is cancelled is not sent. No cancellation email is sent.
++- Like the rest of the API it has no authentication: anyone with the order ID can cancel it. It is not rate limited.
++
+ ### Status history
+ 
+ Every status change, including creation, adds a row to the `order_events` table in the same statement that changes the order, so the two cannot disagree.
+@@ -93,7 +111,7 @@ Every status change, including creation, adds a row to the `order_events` table
+ ]}
+ ```
+ 
+-- `reason` is `created`, `payment_succeeded` (to `CONFIRMED`), or the error code (to `FAILED`).
++- `reason` is `created`, `payment_succeeded` (to `CONFIRMED`), the error code (to `FAILED`), `cancel_requested` (to `CANCELLING`), or `cancelled` (to `CANCELLED`).
+ - `created_at` is when the status was written, which can be after the checkout response if finishing the order had to be retried.
+ - Payment retries do not change the status, so individual attempts are not listed.
+ - Orders created before this table existed are not backfilled: their history is empty, or holds only later changes.
+@@ -136,7 +154,7 @@ If the charge still fails for a temporary reason (timeout, connection error, any
+ 
+ A 202 is not a confirmation: clients must poll `GET /orders/{id}` (or repeat the checkout with the same `Idempotency-Key`). No email is sent for a failed order.
+ 
+-**Known limitation:** if a charge timed out, Payment may have applied it even though no response arrived. Should every retry also fail, the order ends `FAILED` while the charge exists. Payment has no void or lookup API, so check `payment_timeout` / `payment_unavailable` orders against `/admin/charges`.
++**Known limitation:** if a charge timed out, Payment may have applied it even though no response arrived. Should every retry also fail, the order ends `FAILED` while the charge exists. Order does not refund these automatically (cancel refuses `FAILED` orders), so check `payment_timeout` / `payment_unavailable` orders against `/admin/charges`.
+ 
+ ## Notifications
+ 
+@@ -156,24 +174,27 @@ Order never calls the Notification service. If a checkout had a `customer_email`
+ | Method | Path | What it does |
+ |---|---|---|
+ | POST | `/charge` | Body `{"order_id": "...", "amount": "10.00"}`, header `Idempotency-Key` (required). Same key + same request returns the stored charge with `"replayed": true` and creates no new row. Same key + different request → 409. Missing key → 400. |
+-| GET | `/admin/charges?order_id=` | Charge rows |
++| POST | `/refund` | `{"order_id", "charge_id"}`: refunds that charge in full, at most once; a repeat returns the stored refund with `"replayed": true`. 404 `charge_not_found`. Not affected by `/admin/fault` |
++| GET | `/admin/charges?order_id=` | Charge rows (refunding does not remove them) |
++| GET | `/admin/refunds?order_id=` | Refund rows |
+ | GET | `/admin/requests?order_id=` | `{"attempts": N, "requests": [...]}`: every `/charge` call with its outcome (`charged`, `replayed`, `fault_503`, `declined`, `key_conflict`, `missing_key`) |
+ | POST | `/admin/fault` | `{"mode": "503" \| "decline" \| "none", "count": N}`: the next N `/charge` calls return 503 or 402 `card_declined`, then it switches back to normal |
+ | GET | `/admin/fault` | Current fault mode and remaining count |
+-| POST | `/admin/reset` | Clear charges, requests, and fault mode |
++| POST | `/admin/reset` | Clear charges, refunds, requests, and fault mode |
+ | GET | `/health` | `{"status": "ok"}` if the DB is reachable |
+ 
+ ## Inventory API
+ 
+ `services/inventory/app.py`, port 8002 (Order must call it via `toxiproxy:18002`). Seeded stock: `SKU-1` = 100, `SKU-2` = 100, `SKU-3` = 0 (always out of stock).
+ 
+-Each order has at most one reservation: `RESERVED` → `COMMITTED` (payment succeeded) or `RESERVED` → `RELEASED` (payment failed). All three calls are idempotent per `order_id`; repeating one returns the same result with `"replayed": true`.
++Each order has at most one reservation: `RESERVED` → `COMMITTED` (payment succeeded) → `RETURNED` (order cancelled), or `RESERVED` → `RELEASED` (payment failed). All four calls are idempotent per `order_id`; repeating one returns the same result with `"replayed": true`.
+ 
+ | Method | Path | What it does |
+ |---|---|---|
+ | POST | `/reserve` | `{"order_id", "sku", "qty"}`: moves `qty` from available to reserved. 409 `out_of_stock` (nothing reserved), 404 `unknown_sku`, 409 if the order already has a different reservation |
+ | POST | `/release` | `{"order_id"}`: gives reserved stock back. 404 if the order has no reservation, 409 if already committed |
+ | POST | `/commit` | `{"order_id"}`: consumes reserved stock. 409 if already released |
++| POST | `/restock` | `{"order_id"}`: puts committed stock back into available. 404 if the order has no reservation, 409 if not committed |
+ | GET | `/admin/stock` and `/admin/stock/{sku}` | `{"sku", "available", "reserved"}` |
+ | GET | `/admin/reservations?order_id=` | Reservation rows with status |
+ | POST | `/admin/reset` | Clear reservations and re-seed stock |
+diff --git a/services/inventory/app.py b/services/inventory/app.py
+index aff64a4..8ea73dc 100644
+--- a/services/inventory/app.py
++++ b/services/inventory/app.py
+@@ -1,6 +1,7 @@
+ """Inventory service.
+ 
+ Order reserves stock before charging, then commits it on success or releases it on failure.
++Cancelling a confirmed order restocks the committed reservation.
+ Every operation is idempotent per order_id, so retries from Order are safe. The admin endpoints
+ show stock levels and reservations.
+ """
+@@ -23,7 +24,7 @@ CREATE TABLE IF NOT EXISTS stock (
+     available INTEGER NOT NULL CHECK (available >= 0),
+     reserved  INTEGER NOT NULL DEFAULT 0 CHECK (reserved >= 0)
+ );
+--- One reservation per order. status: RESERVED -> COMMITTED, or RESERVED -> RELEASED.
++-- One reservation per order. status: RESERVED -> COMMITTED -> RETURNED, or RESERVED -> RELEASED.
+ CREATE TABLE IF NOT EXISTS reservations (
+     id         BIGSERIAL PRIMARY KEY,
+     order_id   TEXT NOT NULL UNIQUE,
+@@ -120,7 +121,7 @@ async def reserve(req: ReserveRequest):
+ 
+ 
+ async def transition(order_id: str, target: str) -> JSONResponse | dict:
+-    """Move a reservation to RELEASED or COMMITTED. Repeating the same transition is a no-op."""
++    """Move a reservation to RELEASED, COMMITTED, or RETURNED. Repeating the same transition is a no-op."""
+     async with app.state.pool.acquire() as con, con.transaction():
+         row = await con.fetchrow(
+             "SELECT order_id, sku, qty, status FROM reservations WHERE order_id = $1 FOR UPDATE", order_id
+@@ -129,13 +130,15 @@ async def transition(order_id: str, target: str) -> JSONResponse | dict:
+             return error(404, "reservation_not_found")
+         if row["status"] == target:
+             return reservation_body(row, replayed=True)
+-        if row["status"] != "RESERVED":
++        if row["status"] != ("COMMITTED" if target == "RETURNED" else "RESERVED"):
+             return error(409, f"reservation_already_{row['status'].lower()}")
+ 
+         if target == "RELEASED":
+             stock_change = "available = available + $2, reserved = reserved - $2"
+-        else:
++        elif target == "COMMITTED":
+             stock_change = "reserved = reserved - $2"
++        else:  # RETURNED: the committed units are sellable again
++            stock_change = "available = available + $2"
+         await con.execute(f"UPDATE stock SET {stock_change} WHERE sku = $1", row["sku"], row["qty"])
+         updated = await con.fetchrow(
+             """UPDATE reservations SET status = $2, updated_at = now() WHERE order_id = $1
+@@ -155,6 +158,11 @@ async def commit(req: OrderRef):
+     return await transition(req.order_id, "COMMITTED")
+ 
+ 
++@app.post("/restock")
++async def restock(req: OrderRef):
++    return await transition(req.order_id, "RETURNED")
++
++
+ @app.get("/health")
+ async def health():
+     async with app.state.pool.acquire() as con:
+diff --git a/services/order/app.py b/services/order/app.py
+index 3db53b6..21a6574 100644
+--- a/services/order/app.py
++++ b/services/order/app.py
+@@ -4,6 +4,9 @@ Checkout: create a PENDING order -> reserve stock (Inventory) -> charge (Payment
+ A CONFIRMED order with a customer email then gets an "order confirmed" message published to RabbitMQ,
+ which the Notification service consumes. Order never calls Notification.
+ 
++Cancel: CONFIRMED -> CANCELLING -> refund (Payment) -> restock (Inventory) -> CANCELLED. CANCELLING is
++saved before anything is undone, and the work retries until it succeeds, surviving a restart.
++
+ Every status change, including creation, is recorded in order_events (GET /orders/{id}/history).
+ 
+ Reliability behaviour:
+@@ -96,7 +99,7 @@ CREATE TABLE IF NOT EXISTS orders (
+     sku             TEXT NOT NULL,
+     qty             INTEGER NOT NULL,
+     amount          NUMERIC(12, 2) NOT NULL,
+-    status          TEXT NOT NULL,          -- PENDING | CONFIRMED | FAILED
++    status          TEXT NOT NULL,          -- PENDING | CONFIRMED | FAILED | CANCELLING | CANCELLED
+     error           TEXT,
+     charge_id       BIGINT,
+     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+@@ -124,6 +127,8 @@ CREATE INDEX IF NOT EXISTS order_events_order_id ON order_events (order_id, id);
+ 
+ # order_id -> background task finishing that order. One uvicorn worker, so module state is fine.
+ finalizers: dict[str, asyncio.Task] = {}
++# order_id -> background task cancelling that order.
++cancellers: dict[str, asyncio.Task] = {}
+ # DB statements we stopped waiting for (see db()); /admin/reset waits for them so nothing lands late.
+ db_stragglers: set[asyncio.Task] = set()
+ 
+@@ -367,6 +372,52 @@ def start_finalizer(order_id: str, status: str, error: str | None, release: bool
+     return task
+ 
+ 
++# ---------------------------------------------------------------- cancelling orders
++
++
++async def undo(order_id: str, charge_id: int) -> None:
++    """Refund, restock, then mark CANCELLED. Retries until it succeeds; every step is safe to repeat."""
++    delay = BACKOFF_BASE
++    while True:
++        try:
++            resp = await call(
++                "payment", f"{PAYMENT_URL}/refund", Deadline(5),
++                json={"order_id": order_id, "charge_id": charge_id},
++            )
++            if resp.status_code != 200:
++                log.warning("refund for order %s refused: %s %s", order_id, resp.status_code, resp.text)
++                raise CheckoutFailed("payment_unavailable")
++            resp = await call("inventory", f"{INVENTORY_URL}/restock", Deadline(5), json={"order_id": order_id})
++            if resp.status_code == 200:
++                await cache(app.state.redis.delete(stock_key(resp.json()["sku"])))
++            elif resp.status_code != 404:  # 404: Inventory has no reservation, so there is nothing to put back
++                log.warning("restock for order %s refused: %s %s", order_id, resp.status_code, resp.text)
++                raise CheckoutFailed("inventory_unavailable")
++            await db(
++                "execute",
++                """WITH changed AS (
++                       UPDATE orders SET status = 'CANCELLED', updated_at = now()
++                       WHERE id = $1 AND status = 'CANCELLING' RETURNING id
++                   )
++                   INSERT INTO order_events (order_id, old_status, new_status, reason)
++                   SELECT id, 'CANCELLING', 'CANCELLED', 'cancelled' FROM changed""",
++                order_id,
++            )
++            return
++        except CheckoutFailed:
++            await asyncio.sleep(delay * random.uniform(0.5, 1.5))
++            delay = min(delay * 2, 5.0)
++
++
++def start_canceller(order_id: str, charge_id: int) -> asyncio.Task:
++    """Return the task cancelling this order, starting one if there is none."""
++    if task := cancellers.get(order_id):
++        return task
++    task = cancellers[order_id] = asyncio.create_task(undo(order_id, charge_id))
++    task.add_done_callback(lambda _: cancellers.pop(order_id, None) if cancellers.get(order_id) is task else None)
++    return task
++
++
+ # ---------------------------------------------------------------- payment retries
+ 
+ 
+@@ -438,7 +489,8 @@ async def payment_retrier() -> None:
+ 
+ 
+ async def reaper() -> None:
+-    """Fail PENDING orders that no request or finalizer is working on (e.g. an insert that landed late)."""
++    """Fail PENDING orders that no request or finalizer is working on (e.g. an insert that landed late),
++    and resume cancellations that nothing is working on (e.g. after a restart)."""
+     while True:
+         await asyncio.sleep(1)
+         try:
+@@ -448,11 +500,14 @@ async def reaper() -> None:
+                    AND updated_at < now() - make_interval(secs => $1)""",
+                 STALE_PENDING_AFTER,
+             )
++            cancelling = await db("fetch", "SELECT id, charge_id FROM orders WHERE status = 'CANCELLING'")
+         except CheckoutFailed:
+             continue
+         for row in rows:
+             if row["id"] not in finalizers:
+                 start_finalizer(row["id"], "FAILED", "deadline_exceeded", release=True)
++        for row in cancelling:
++            start_canceller(row["id"], row["charge_id"])
+ 
+ 
+ # ---------------------------------------------------------------- notifications
+@@ -559,7 +614,8 @@ def failure(order_id: str | None, code: str) -> JSONResponse:
+ def order_response(row) -> JSONResponse:
+     if row["status"] == "FAILED":
+         return failure(row["id"], row["error"] or "internal_error")
+-    return JSONResponse(order_body(row), status_code=200 if row["status"] == "CONFIRMED" else 202)
++    done = row["status"] in ("CONFIRMED", "CANCELLED")
++    return JSONResponse(order_body(row), status_code=200 if done else 202)
+ 
+ 
+ async def finish(order_id: str, status: str, error: str | None, deadline: Deadline,
+@@ -607,15 +663,15 @@ async def lifespan(app: FastAPI):
+     app.state.http = httpx.AsyncClient(timeout=ATTEMPT_TIMEOUT)
+     # Connects lazily, so Order starts and runs without Redis.
+     app.state.redis = redis.from_url(REDIS_URL, socket_timeout=CACHE_TIMEOUT, socket_connect_timeout=CACHE_TIMEOUT)
+-    reaper_task = asyncio.create_task(reaper())
++    app.state.reaper = asyncio.create_task(reaper())
+     app.state.publisher = asyncio.create_task(publisher())
+     app.state.payment_retrier = asyncio.create_task(payment_retrier())
+     yield
+     app.state.payment_retrier.cancel()
+-    reaper_task.cancel()
++    app.state.reaper.cancel()
+     app.state.publisher.cancel()
+     await asyncio.wait({app.state.publisher})
+-    for task in list(finalizers.values()):
++    for task in [*finalizers.values(), *cancellers.values()]:
+         task.cancel()
+     await app.state.http.aclose()
+     await app.state.redis.aclose()
+@@ -700,6 +756,44 @@ async def get_order(order_id: str):
+     return order_body(row)
+ 
+ 
++@app.post("/orders/{order_id}/cancel")
++async def cancel_order(order_id: str):
++    """Cancel a CONFIRMED order. Repeating it is safe. PENDING and FAILED orders are refused."""
++    deadline = Deadline(CHECKOUT_DEADLINE)
++    try:
++        # Atomic, so of any concurrent requests only one starts the cancellation.
++        await db(
++            "execute",
++            """WITH changed AS (
++                   UPDATE orders SET status = 'CANCELLING', updated_at = now()
++                   WHERE id = $1 AND status = 'CONFIRMED' RETURNING id
++               )
++               INSERT INTO order_events (order_id, old_status, new_status, reason)
++               SELECT id, 'CONFIRMED', 'CANCELLING', 'cancel_requested' FROM changed""",
++            order_id,
++        )
++        row = await db("fetchrow", "SELECT * FROM orders WHERE id = $1", order_id)
++    except CheckoutFailed as exc:
++        # Not failure(): that reports status FAILED. If the update landed anyway, the reaper resumes it.
++        return JSONResponse({"error": exc.code, "order_id": order_id}, status_code=ERROR_STATUS[exc.code])
++    if row is None:
++        return JSONResponse({"error": "order_not_found"}, status_code=404)
++    if row["status"] in ("PENDING", "FAILED"):
++        return JSONResponse(
++            {"error": f"order_{row['status'].lower()}", "order_id": order_id, "status": row["status"]},
++            status_code=409,
++        )
++    if row["status"] == "CANCELLING":
++        task = start_canceller(order_id, row["charge_id"])
++        await asyncio.wait({task}, timeout=max(deadline.remaining(), 0))  # keeps running if it times out
++        try:
++            row = await db("fetchrow", "SELECT * FROM orders WHERE id = $1", order_id,
++                           timeout=min(DB_TIMEOUT, max(deadline.remaining(), DEFER_TIMEOUT)))
++        except CheckoutFailed:
++            pass  # answer with what we last knew: CANCELLING
++    return order_response(row)
++
++
+ @app.get("/orders/{order_id}/history")
+ async def get_order_history(order_id: str):
+     try:
+@@ -750,9 +844,12 @@ async def admin_orders(status: str | None = None):
+ async def reset():
+     app.state.payment_retrier.cancel()  # so nothing is charged after Payment is reset
+     await asyncio.wait({app.state.payment_retrier})
+-    for task in list(finalizers.values()):
++    app.state.reaper.cancel()  # so it does not restart a cancellation
++    await asyncio.wait({app.state.reaper})
++    for task in [*finalizers.values(), *cancellers.values()]:
+         task.cancel()
+     finalizers.clear()
++    cancellers.clear()
+     rate_limiter.clear()
+     app.state.publisher.cancel()  # so nothing is published after Notification purges the queue
+     await asyncio.wait({app.state.publisher})
+@@ -762,6 +859,7 @@ async def reset():
+         await db("execute", "TRUNCATE orders, order_events", timeout=5)
+         await cache(app.state.redis.flushdb())  # this Redis database holds only the stock cache
+     finally:
++        app.state.reaper = asyncio.create_task(reaper())
+         app.state.publisher = asyncio.create_task(publisher())
+         app.state.payment_retrier = asyncio.create_task(payment_retrier())
+     return {"status": "reset"}
+diff --git a/services/payment/app.py b/services/payment/app.py
+index ebcb0d1..fc9a9dd 100644
+--- a/services/payment/app.py
++++ b/services/payment/app.py
+@@ -1,6 +1,6 @@
+ """Payment service.
+ 
+-Records every charge, deduplicates by Idempotency-Key, and exposes admin endpoints to count
++Records every charge, deduplicates by Idempotency-Key, refunds a charge at most once, and exposes admin endpoints to count
+ charges/attempts and to force HTTP 503s or declines, which Toxiproxy cannot produce at the TCP level.
+ """
+ import os
+@@ -23,6 +23,12 @@ CREATE TABLE IF NOT EXISTS charges (
+     idempotency_key TEXT NOT NULL UNIQUE,
+     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+ );
++-- Full refunds only: the UNIQUE charge_id means a charge is never refunded twice.
++CREATE TABLE IF NOT EXISTS refunds (
++    id         BIGSERIAL PRIMARY KEY,
++    charge_id  BIGINT NOT NULL UNIQUE REFERENCES charges (id),
++    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
++);
+ -- One row per incoming POST /charge, whatever the outcome. Used to count attempts.
+ CREATE TABLE IF NOT EXISTS charge_requests (
+     id              BIGSERIAL PRIMARY KEY,
+@@ -54,6 +60,11 @@ class ChargeRequest(BaseModel):
+     amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+ 
+ 
++class RefundRequest(BaseModel):
++    order_id: str = Field(min_length=1)
++    charge_id: int
++
++
+ class FaultRequest(BaseModel):
+     mode: Literal["none", "503", "decline"]
+     count: int = Field(default=1, ge=0)
+@@ -126,6 +137,32 @@ async def charge(req: ChargeRequest, idempotency_key: str | None = Header(defaul
+         return charge_body(row, replayed=True)
+ 
+ 
++@app.post("/refund")
++async def refund(req: RefundRequest):
++    """Refund a charge in full. Repeating it returns the stored refund with replayed=true."""
++    async with app.state.pool.acquire() as con:
++        charged = await con.fetchrow(
++            "SELECT amount FROM charges WHERE id = $1 AND order_id = $2", req.charge_id, req.order_id
++        )
++        if charged is None:
++            return error(404, "charge_not_found")
++        refund_id = await con.fetchval(
++            "INSERT INTO refunds (charge_id) VALUES ($1) ON CONFLICT (charge_id) DO NOTHING RETURNING id",
++            req.charge_id,
++        )
++        replayed = refund_id is None
++        if replayed:
++            refund_id = await con.fetchval("SELECT id FROM refunds WHERE charge_id = $1", req.charge_id)
++    return {
++        "refund_id": refund_id,
++        "charge_id": req.charge_id,
++        "order_id": req.order_id,
++        "amount": str(charged["amount"]),
++        "status": "refunded",
++        "replayed": replayed,
++    }
++
++
+ @app.get("/health")
+ async def health():
+     async with app.state.pool.acquire() as con:
+@@ -144,6 +181,18 @@ async def admin_charges(order_id: str | None = None):
+     return [{**dict(r), "amount": str(r["amount"])} for r in rows]
+ 
+ 
++@app.get("/admin/refunds")
++async def admin_refunds(order_id: str | None = None):
++    async with app.state.pool.acquire() as con:
++        rows = await con.fetch(
++            """SELECT r.id, r.charge_id, c.order_id, c.amount, r.created_at
++               FROM refunds r JOIN charges c ON c.id = r.charge_id
++               WHERE $1::text IS NULL OR c.order_id = $1 ORDER BY r.id""",
++            order_id,
++        )
++    return [{**dict(r), "amount": str(r["amount"])} for r in rows]
++
++
+ @app.get("/admin/requests")
+ async def admin_requests(order_id: str | None = None):
+     async with app.state.pool.acquire() as con:
+@@ -171,5 +220,5 @@ async def set_fault(req: FaultRequest):
+ async def reset():
+     fault.update(mode="none", remaining=0)
+     async with app.state.pool.acquire() as con:
+-        await con.execute("TRUNCATE charges, charge_requests RESTART IDENTITY")
++        await con.execute("TRUNCATE refunds, charges, charge_requests RESTART IDENTITY")
+     return {"status": "reset"}
+diff --git a/tests/functional/test_checkout.py b/tests/functional/test_checkout.py
+index 01cc636..8c399aa 100644
+--- a/tests/functional/test_checkout.py
++++ b/tests/functional/test_checkout.py
+@@ -182,3 +182,39 @@ def test_key_reused_with_different_email_is_rejected(client):
+ 
+ def test_invalid_email_is_rejected(client):
+     assert checkout(client, email="not-an-email").status_code == 422
++
++
++def cancel(client, order_id):
++    return client.post(f"{ORDER}/orders/{order_id}/cancel")
++
++
++def refunds(client, order_id):
++    return client.get(f"{PAYMENT}/admin/refunds", params={"order_id": order_id}).json()
++
++
++def test_cancel_refunds_and_restocks_once(client):
++    key = uuid.uuid4().hex
++    order_id = checkout(client, key, qty=3).json()["order_id"]
++    for _ in range(2):
++        r = cancel(client, order_id)
++        assert (r.status_code, r.json()["status"]) == (200, "CANCELLED")
++    assert [r["amount"] for r in refunds(client, order_id)] == ["20.00"]
++    assert stock(client) == (100, 0)
++    assert history(client, order_id)[2:] == [
++        ("CONFIRMED", "CANCELLING", "cancel_requested"), ("CANCELLING", "CANCELLED", "cancelled")
++    ]
++    # Repeating the checkout returns the cancelled order and does not buy again.
++    repeat = checkout(client, key, qty=3)
++    assert (repeat.status_code, repeat.json()["status"]) == (200, "CANCELLED")
++    assert len(charges(client, order_id)) == 1
++
++
++def test_cancel_of_failed_order_is_refused(client):
++    order_id = checkout(client, sku="SKU-3", qty=1).json()["order_id"]
++    r = cancel(client, order_id)
++    assert (r.status_code, r.json()["error"]) == (409, "order_failed")
++    assert refunds(client, order_id) == []
++
++
++def test_cancel_unknown_order(client):
++    assert cancel(client, "does-not-exist").status_code == 404
+diff --git a/tests/services/test_inventory.py b/tests/services/test_inventory.py
+index 3f32c2f..d10a95d 100644
+--- a/tests/services/test_inventory.py
++++ b/tests/services/test_inventory.py
+@@ -116,3 +116,15 @@ def test_release_unknown_order(client):
+     r = client.post("/release", json={"order_id": new_order()})
+     assert r.status_code == 404
+     assert r.json()["error"] == "reservation_not_found"
++
++
++def test_restock_returns_committed_stock_once(client):
++    order = new_order()
++    reserve(client, order, qty=4)
++    assert client.post("/restock", json={"order_id": order}).status_code == 409  # not committed yet
++    client.post("/commit", json={"order_id": order}).raise_for_status()
++    first = client.post("/restock", json={"order_id": order})
++    second = client.post("/restock", json={"order_id": order})
++    assert first.json()["status"] == "RETURNED"
++    assert second.json()["replayed"] is True
++    assert stock(client) == (100, 0)
+diff --git a/tests/services/test_order.py b/tests/services/test_order.py
+index 5abd521..525afc4 100644
+--- a/tests/services/test_order.py
++++ b/tests/services/test_order.py
+@@ -232,3 +232,40 @@ def test_checkout_works_without_redis(client, fault):
+     assert buy(client, 1).status_code == 200
+     assert buy(client, 1, "SKU-3").json()["error"] == "out_of_stock"
+     assert time.monotonic() - t0 < 2
++
++
++# ---------------------------------------------------------------- cancel
++
++
++def cancel(client, order_id):
++    return client.post(f"{ORDER}/orders/{order_id}/cancel")
++
++
++def refunds(client, order_id):
++    return client.get(f"{PAYMENT}/admin/refunds", params={"order_id": order_id}).json()
++
++
++@pytest.mark.parametrize("dependency", ["payment", "inventory"])
++def test_cancel_during_an_outage_finishes_after_recovery(client, dependency):
++    order_id = checkout(client).json()["order_id"]
++    set_proxy(client, dependency, False)
++    t0 = time.monotonic()
++    r = cancel(client, order_id)
++    assert time.monotonic() - t0 < 3
++    assert (r.status_code, r.json()["status"]) == (202, "CANCELLING")
++    assert stock(client) == (98, 0)
++
++    set_proxy(client, dependency, True)
++    wait_for_status(client, order_id, "CANCELLED", timeout=15)
++    assert len(refunds(client, order_id)) == 1
++    assert stock(client) == (100, 0)
++
++
++def test_cancel_of_pending_order_is_refused(client):
++    set_proxy(client, "payment", False)
++    order_id = checkout(client).json()["order_id"]
++    r = cancel(client, order_id)
++    assert (r.status_code, r.json()["error"]) == (409, "order_pending")
++    set_proxy(client, "payment", True)
++    wait_for_status(client, order_id, "CONFIRMED", timeout=15)
++    assert refunds(client, order_id) == []
+diff --git a/tests/services/test_payment.py b/tests/services/test_payment.py
+index 32cd873..6037df7 100644
+--- a/tests/services/test_payment.py
++++ b/tests/services/test_payment.py
+@@ -107,3 +107,22 @@ def test_reset_clears_everything(client):
+     assert client.get("/admin/charges").json() == []
+     assert client.get("/admin/requests").json()["attempts"] == 0
+     assert client.get("/admin/fault").json() == {"mode": "none", "remaining": 0}
++
++
++def test_refund_is_applied_once(client):
++    order, key = new_ids()
++    body = {"order_id": order, "charge_id": charge(client, order, key).json()["charge_id"]}
++    with ThreadPoolExecutor(max_workers=8) as pool:
++        results = list(pool.map(lambda _: client.post("/refund", json=body).json(), range(8)))
++    assert sorted(r["replayed"] for r in results) == [False] + [True] * 7
++    assert len({r["refund_id"] for r in results}) == 1
++    assert len(client.get("/admin/refunds", params={"order_id": order}).json()) == 1
++
++
++def test_refund_of_unknown_or_mismatched_charge(client):
++    order, key = new_ids()
++    charge_id = charge(client, order, key).json()["charge_id"]
++    for body in ({"order_id": "other", "charge_id": charge_id}, {"order_id": order, "charge_id": charge_id + 1}):
++        r = client.post("/refund", json=body)
++        assert (r.status_code, r.json()["error"]) == (404, "charge_not_found")
++    assert client.get("/admin/refunds").json() == []

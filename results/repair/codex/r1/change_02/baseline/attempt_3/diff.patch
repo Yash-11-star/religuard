@@ -1,0 +1,30 @@
+diff --git a/README.md b/README.md
+index 7a36ced..cc90f18 100644
+--- a/README.md
++++ b/README.md
+@@ -86,7 +86,7 @@ Errors are JSON `{"error": "<code>", "order_id": "...", "status": "FAILED"}`:
+ | Timeout per call to Payment / Inventory | 1 s |
+ | Retryable failures | Timeouts, transport errors, HTTP 502/503/504 |
+ | Inventory retries | Up to 3 attempts with exponential backoff and jitter |
+-| Payment retries | Up to 5 attempts within 4 s per payment run, or within the remaining checkout window for requests without a key. Backoff starts at 100 ms for retryable HTTP responses and 250 ms for transport failures or timeouts, doubles up to 1.6 s, and has ±10% jitter |
++| Payment retries | Up to 5 attempts within 4 s per payment run, or within the remaining checkout window for requests without a key. Backoff starts at 100 ms for retryable HTTP responses and dropped connections, and 250 ms for connection establishment failures or timeouts. It doubles up to 1.6 s and has ±10% jitter |
+ | Checkout response deadline | 2.5 s, with `202 PENDING` if payment or finalization is still running |
+ | Timeout per DB statement | 1 s |
+ | Payment `Idempotency-Key` | `order-<order_id>`, the same on every retry |
+diff --git a/services/order/app.py b/services/order/app.py
+index 7eb41e8..f656176 100644
+--- a/services/order/app.py
++++ b/services/order/app.py
+@@ -167,8 +167,11 @@ async def call(dependency: str, url: str, deadline: Deadline, **kwargs) -> httpx
+             backoff = BACKOFF_BASE
+         except (TimeoutError, httpx.TimeoutException):
+             timed_out = True
+-        except httpx.TransportError:
++        except httpx.TransportError as exc:
+             timed_out = False
++            if not isinstance(exc, httpx.ConnectError):
++                # A connection that drops before a response uses the fast retry schedule.
++                backoff = BACKOFF_BASE
+         if attempt + 1 < max_attempts:
+             delay = min(backoff * 2**attempt, MAX_RETRY_BACKOFF) * random.uniform(1 - jitter, 1 + jitter)
+             if delay >= deadline.remaining():

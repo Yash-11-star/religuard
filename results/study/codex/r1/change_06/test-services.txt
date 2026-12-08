@@ -1,0 +1,27 @@
+.venv/bin/pytest -q tests/services
+...........F..................                                           [100%]
+=================================== FAILURES ===================================
+_ test_order_history_records_creation_and_final_status[SKU-1-200-CONFIRMED-checkout_confirmed] _
+
+client = <httpx.Client object at 0x106a3c8c0>, sku = 'SKU-1', http_status = 200
+final_status = 'CONFIRMED', reason = 'checkout_confirmed'
+
+    @pytest.mark.parametrize(("sku", "http_status", "final_status", "reason"), [
+        ("SKU-1", 200, "CONFIRMED", "checkout_confirmed"),
+        ("SKU-3", 409, "FAILED", "out_of_stock"),
+    ])
+    def test_order_history_records_creation_and_final_status(client, sku, http_status, final_status, reason):
+        body = {"sku": sku, "qty": 1, "amount": "10.00"}
+        headers = {"Idempotency-Key": uuid.uuid4().hex}
+        checkout = client.post(f"{ORDER}/checkout", json=body, headers=headers)
+        expected_statuses = (http_status, 202) if final_status == "CONFIRMED" else (http_status,)
+>       assert checkout.status_code in expected_statuses, checkout.text
+E       AssertionError: {"error":"checkout_rate_limiter_unavailable"}
+E       assert 503 in (200, 202)
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/services/test_order.py:40: AssertionError
+=========================== short test summary info ============================
+FAILED tests/services/test_order.py::test_order_history_records_creation_and_final_status[SKU-1-200-CONFIRMED-checkout_confirmed]
+1 failed, 29 passed in 19.79s
+make: *** [test-services] Error 1

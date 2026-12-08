@@ -1,0 +1,6 @@
+Reading additional input from stdin...
+2026-12-08T04:17:33.360881Z ERROR codex_core::tools::router: error=apply_patch verification failed: Failed to find expected lines in /Users/yashtembhurnikar/religuard-runs/codex/r1/tests/services/test_order.py:
+    assert (stock["available"], stock["reserved"]) == (98, 0)
+
+
+def wait_for_order(client, order_id):

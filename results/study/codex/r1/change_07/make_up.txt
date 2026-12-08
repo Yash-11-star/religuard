@@ -1,0 +1,119 @@
+docker compose up -d --build --wait
+#1 [internal] load local bake definitions
+#1 reading from stdin 577B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 328B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/python:3.12-alpine
+#3 DONE 0.3s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 101B done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 476B done
+#5 DONE 0.0s
+
+#6 [1/5] FROM docker.io/library/python:3.12-alpine@sha256:8ea337a99444fc4d089a571dd73050334cc573ce2f5cc21ab8bf1d77ca4fbdcf
+#6 resolve docker.io/library/python:3.12-alpine@sha256:8ea337a99444fc4d089a571dd73050334cc573ce2f5cc21ab8bf1d77ca4fbdcf 0.0s done
+#6 DONE 0.0s
+
+#7 [2/5] WORKDIR /app
+#7 CACHED
+
+#8 [3/5] COPY requirements.txt .
+#8 CACHED
+
+#9 [4/5] RUN pip install -r requirements.txt
+#9 CACHED
+
+#10 [5/5] COPY . .
+#10 CACHED
+
+#11 exporting to image
+#11 exporting layers done
+#11 exporting manifest sha256:d8cd59180e2c013a60cd88820632af0fbed55b5f7ada3cac12790131e7298a21 done
+#11 exporting config sha256:23751399d1d87f7739823eb6599538d2c2a6d497ae9eeb078c82595fb1d8e1f6 done
+#11 exporting attestation manifest sha256:cbad42309c65bb9d14fb6ece22f1ad668d77aa666461910ad27997bc72d5fa8e done
+#11 exporting manifest list sha256:f85a6ea7a4586dd52e0964240ec6fc438dc27db43b5dde8270137b44a2dde7ed done
+#11 naming to docker.io/library/religuard-services:dev done
+#11 unpacking to docker.io/library/religuard-services:dev done
+#11 DONE 0.1s
+
+#12 resolving provenance for metadata file
+#12 DONE 0.0s
+  inventory  [::]:18002     -> inventory:8002   enabled=True  toxics: none
+  order_db   [::]:15432     -> postgres:5432    enabled=True  toxics: none
+  payment    [::]:18001     -> payment:8001     enabled=True  toxics: none
+  rabbitmq_consume [::]:18004     -> rabbitmq:5672    enabled=True  toxics: none
+  rabbitmq_publish [::]:18003     -> rabbitmq:5672    enabled=True  toxics: none
+ Image religuard-services:dev Building 
+ Image religuard-services:dev Built 
+ Network religuard_default Creating 
+ Network religuard_default Creating 
+ Network religuard_default Created 
+ Network religuard_default Created 
+ Container religuard-rabbitmq-1 Creating 
+ Container religuard-redis-1 Creating 
+ Container religuard-postgres-1 Creating 
+ Container religuard-postgres-1 Created 
+ Container religuard-toxiproxy-1 Creating 
+ Container religuard-payment-1 Creating 
+ Container religuard-rabbitmq-1 Created 
+ Container religuard-redis-1 Created 
+ Container religuard-toxiproxy-1 Created 
+ Container religuard-payment-1 Created 
+ Container religuard-inventory-1 Creating 
+ Container religuard-notification-1 Creating 
+ Container religuard-notification-1 Created 
+ Container religuard-inventory-1 Created 
+ Container religuard-order-1 Creating 
+ Container religuard-order-1 Created 
+ Container religuard-rabbitmq-1 Starting 
+ Container religuard-redis-1 Starting 
+ Container religuard-postgres-1 Starting 
+ Container religuard-rabbitmq-1 Started 
+ Container religuard-redis-1 Started 
+ Container religuard-postgres-1 Started 
+ Container religuard-postgres-1 Waiting 
+ Container religuard-postgres-1 Waiting 
+ Container religuard-postgres-1 Healthy 
+ Container religuard-postgres-1 Healthy 
+ Container religuard-toxiproxy-1 Starting 
+ Container religuard-payment-1 Starting 
+ Container religuard-toxiproxy-1 Started 
+ Container religuard-payment-1 Started 
+ Container religuard-postgres-1 Waiting 
+ Container religuard-postgres-1 Waiting 
+ Container religuard-postgres-1 Healthy 
+ Container religuard-postgres-1 Healthy 
+ Container religuard-inventory-1 Starting 
+ Container religuard-notification-1 Starting 
+ Container religuard-inventory-1 Started 
+ Container religuard-inventory-1 Waiting 
+ Container religuard-payment-1 Waiting 
+ Container religuard-notification-1 Started 
+ Container religuard-payment-1 Healthy 
+ Container religuard-inventory-1 Healthy 
+ Container religuard-order-1 Starting 
+ Container religuard-order-1 Started 
+ Container religuard-notification-1 Waiting 
+ Container religuard-toxiproxy-1 Waiting 
+ Container religuard-inventory-1 Waiting 
+ Container religuard-order-1 Waiting 
+ Container religuard-payment-1 Waiting 
+ Container religuard-rabbitmq-1 Waiting 
+ Container religuard-redis-1 Waiting 
+ Container religuard-postgres-1 Waiting 
+ Container religuard-notification-1 Healthy 
+ Container religuard-inventory-1 Healthy 
+ Container religuard-rabbitmq-1 Healthy 
+ Container religuard-payment-1 Healthy 
+ Container religuard-redis-1 Healthy 
+ Container religuard-toxiproxy-1 Healthy 
+ Container religuard-postgres-1 Healthy 
+ Container religuard-order-1 Healthy 

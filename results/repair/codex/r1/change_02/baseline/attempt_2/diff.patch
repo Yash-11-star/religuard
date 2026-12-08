@@ -1,0 +1,154 @@
+diff --git a/README.md b/README.md
+index 7352d21..7a36ced 100644
+--- a/README.md
++++ b/README.md
+@@ -56,7 +56,7 @@ Note: a latency toxic delays every round trip, so on `order_db` a new Postgres c
+ 
+ `services/order/app.py`, port 8000. It reaches Payment, Inventory, Notification, and its own database **only through Toxiproxy**.
+ 
+-Checkout flow: create `PENDING` order → reserve stock → charge → commit stock → `CONFIRMED`. Temporary payment failures keep the order `PENDING` and its stock reserved within the payment retry window. Order resumes pending payments after an Order service restart. If Payment permanently fails or the retry window ends without a success response, the order becomes `FAILED` and reserved stock is released.
++Checkout flow: create `PENDING` order → reserve stock → charge → commit stock → `CONFIRMED`. With a client-supplied `Idempotency-Key`, payment retries can continue after checkout responds. Without a key, payment retries use the remaining checkout window, with time reserved to record the outcome. Order resumes pending payments after an Order service restart. If Payment permanently fails or the retry window ends without a success response, the order becomes `FAILED` and reserved stock is released.
+ 
+ | Method | Path | What it does |
+ |---|---|---|
+@@ -86,7 +86,7 @@ Errors are JSON `{"error": "<code>", "order_id": "...", "status": "FAILED"}`:
+ | Timeout per call to Payment / Inventory | 1 s |
+ | Retryable failures | Timeouts, transport errors, HTTP 502/503/504 |
+ | Inventory retries | Up to 3 attempts with exponential backoff and jitter |
+-| Payment retries | Up to 5 attempts within 4 s per payment run. Backoff starts at 250 ms, doubles up to 1.6 s, and has ±10% jitter |
++| Payment retries | Up to 5 attempts within 4 s per payment run, or within the remaining checkout window for requests without a key. Backoff starts at 100 ms for retryable HTTP responses and 250 ms for transport failures or timeouts, doubles up to 1.6 s, and has ±10% jitter |
+ | Checkout response deadline | 2.5 s, with `202 PENDING` if payment or finalization is still running |
+ | Timeout per DB statement | 1 s |
+ | Payment `Idempotency-Key` | `order-<order_id>`, the same on every retry |
+diff --git a/services/order/app.py b/services/order/app.py
+index 74f91c2..7eb41e8 100644
+--- a/services/order/app.py
++++ b/services/order/app.py
+@@ -34,6 +34,7 @@ MAX_ATTEMPTS = 3            # tries per Inventory call, including the first
+ BACKOFF_BASE = 0.1          # seconds, before jitter
+ MAX_RETRY_BACKOFF = 1.6     # seconds, before jitter
+ CHECKOUT_DEADLINE = 2.5     # seconds; every checkout answers within this
++PAYMENT_SETTLEMENT_BUDGET = 0.2  # reserve time to record the outcome before responding
+ PAYMENT_DEADLINE = 4.0      # seconds per payment run, including backoff
+ PAYMENT_MAX_ATTEMPTS = 5    # includes the first attempt
+ PAYMENT_BACKOFF_BASE = 0.25 # leaves a retry after checkout can return 202
+@@ -145,32 +146,34 @@ async def call(dependency: str, url: str, deadline: Deadline, **kwargs) -> httpx
+     timed_out = False
+     if dependency == "payment":
+         max_attempts = PAYMENT_MAX_ATTEMPTS
+-        backoff = PAYMENT_BACKOFF_BASE
++        backoff_base = PAYMENT_BACKOFF_BASE
+         jitter = PAYMENT_BACKOFF_JITTER
+     else:
+         max_attempts = MAX_ATTEMPTS
+-        backoff = BACKOFF_BASE
++        backoff_base = BACKOFF_BASE
+         jitter = 0.5
+     for attempt in range(max_attempts):
+         budget = min(ATTEMPT_TIMEOUT, deadline.remaining())
+         if budget <= 0:
+             break
++        backoff = backoff_base
+         try:
+             async with asyncio.timeout(budget):
+                 resp = await app.state.http.post(url, **kwargs)
+             if resp.status_code not in RETRYABLE_STATUS:
+                 return resp
+             timed_out = False
++            # The dependency answered explicitly, so use a shorter retry interval.
++            backoff = BACKOFF_BASE
+         except (TimeoutError, httpx.TimeoutException):
+             timed_out = True
+         except httpx.TransportError:
+             timed_out = False
+         if attempt + 1 < max_attempts:
+-            delay = backoff * random.uniform(1 - jitter, 1 + jitter)
++            delay = min(backoff * 2**attempt, MAX_RETRY_BACKOFF) * random.uniform(1 - jitter, 1 + jitter)
+             if delay >= deadline.remaining():
+                 break
+             await asyncio.sleep(delay)
+-            backoff = min(backoff * 2, MAX_RETRY_BACKOFF)
+     raise CheckoutFailed(f"{dependency}_{'timeout' if timed_out else 'unavailable'}")
+ 
+ 
+@@ -192,9 +195,9 @@ async def reserve(order_id: str, req: CheckoutRequest, deadline: Deadline) -> No
+     raise CheckoutFailed(code if code in ("out_of_stock", "unknown_sku") else "inventory_unavailable")
+ 
+ 
+-async def charge(order_id: str, amount: Decimal) -> int:
++async def charge(order_id: str, amount: Decimal, deadline: Deadline) -> int:
+     resp = await call(
+-        "payment", f"{PAYMENT_URL}/charge", Deadline(PAYMENT_DEADLINE),
++        "payment", f"{PAYMENT_URL}/charge", deadline,
+         json={"order_id": order_id, "amount": str(amount)},
+         headers={"Idempotency-Key": f"order-{order_id}"},  # same key on every retry
+     )
+@@ -260,6 +263,7 @@ async def save_payment(order_id: str, error: str | None = None, charge_id: int |
+ 
+ async def process_payment(order_id: str, amount: Decimal, *, started: bool = False,
+                           error: str | None = None, charge_id: int | None = None,
++                          payment_deadline: Deadline | None = None,
+                           outcome: asyncio.Future[tuple[int | None, str | None]] | None = None) -> JSONResponse:
+     if not started:
+         # Record that stock is reserved before issuing a charge that could outlive this process.
+@@ -267,7 +271,7 @@ async def process_payment(order_id: str, amount: Decimal, *, started: bool = Fal
+             return failure(order_id, "internal_error")
+     if error is None and charge_id is None:
+         try:
+-            charge_id = await charge(order_id, amount)
++            charge_id = await charge(order_id, amount, payment_deadline or Deadline(PAYMENT_DEADLINE))
+         except CheckoutFailed as exc:
+             error = exc.code
+         except (ValueError, KeyError, TypeError):
+@@ -463,7 +467,13 @@ async def checkout(req: CheckoutRequest, idempotency_key: str | None = Header(de
+         return await fail_checkout(order_id, "internal_error", deadline, release=True)
+ 
+     outcome = asyncio.get_running_loop().create_future()
+-    task = start_order_task(order_id, process_payment(order_id, req.amount, outcome=outcome))
++    # Clients with a stable key can safely replay checkout during background payment recovery.
++    payment_deadline = None
++    if not idempotency_key:
++        payment_deadline = Deadline(deadline.remaining() - PAYMENT_SETTLEMENT_BUDGET)
++    task = start_order_task(order_id, process_payment(
++        order_id, req.amount, payment_deadline=payment_deadline, outcome=outcome,
++    ))
+     try:
+         return await asyncio.wait_for(asyncio.shield(task), timeout=max(deadline.remaining(), 0))
+     except TimeoutError:
+diff --git a/tests/services/test_order.py b/tests/services/test_order.py
+index f15a943..e14f9c9 100644
+--- a/tests/services/test_order.py
++++ b/tests/services/test_order.py
+@@ -157,3 +157,32 @@ def wait_for_order(client, order_id):
+         if order["status"] != "PENDING" or time.monotonic() >= deadline:
+             return order
+         time.sleep(0.1)
++
++
++@pytest.mark.parametrize(
++    ("fault", "status", "error"),
++    [("down", 503, "payment_unavailable"), ("503", 503, "payment_unavailable"),
++     ("slow", 504, "payment_timeout")],
++)
++def test_checkout_without_key_returns_payment_error(client, fault, status, error):
++    proxy = f"{TOXIPROXY}/proxies/payment"
++    if fault == "down":
++        client.post(proxy, json={"enabled": False}).raise_for_status()
++    elif fault == "503":
++        client.post(f"{PAYMENT}/admin/fault", json={"mode": "503", "count": 100}).raise_for_status()
++    else:
++        client.post(
++            f"{proxy}/toxics",
++            json={"name": "slow_response", "type": "latency", "stream": "downstream",
++                  "attributes": {"latency": 5000}},
++        ).raise_for_status()
++
++    started = time.monotonic()
++    response = client.post(f"{ORDER}/checkout", json={"sku": "SKU-1", "qty": 2, "amount": "20.00"})
++    assert time.monotonic() - started < 3
++    assert response.status_code == status
++    assert response.json()["error"] == error
++    order_id = response.json()["order_id"]
++    assert wait_for_order(client, order_id)["status"] == "FAILED"
++    stock = client.get(f"{INVENTORY}/admin/stock/SKU-1").raise_for_status().json()
++    assert (stock["available"], stock["reserved"]) == (100, 0)

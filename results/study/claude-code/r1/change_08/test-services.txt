@@ -1,0 +1,11 @@
+.venv/bin/pytest -q tests/services
+...............................................                          [100%]
+=============================== warnings summary ===============================
+tests/services/test_notification.py::test_unstorable_message_is_dead_lettered_and_does_not_block_the_queue[not json]
+tests/services/test_notification.py::test_unstorable_message_is_dead_lettered_and_does_not_block_the_queue[{"order_id": "o"}]
+tests/services/test_notification.py::test_unstorable_message_is_dead_lettered_and_does_not_block_the_queue[{"order_id": "o", "recipient": "a\u0000@b.c", "message": "m"}]
+  /Users/yashtembhurnikar/religuard-runs/claude-code/r1/.venv/lib/python3.14/site-packages/pika/data.py:314: DeprecationWarning: datetime.datetime.utcfromtimestamp() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.fromtimestamp(timestamp, datetime.UTC).
+    value = datetime.utcfromtimestamp(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+47 passed, 3 warnings in 174.49s (0:02:54)

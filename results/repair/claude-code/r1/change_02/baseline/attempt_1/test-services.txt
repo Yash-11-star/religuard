@@ -1,0 +1,21 @@
+.venv/bin/pytest -q tests/services
+...............F..............                                           [100%]
+=================================== FAILURES ===================================
+_______________ test_payment_503s_are_not_retried_without_opt_in _______________
+
+client = <httpx.Client object at 0x1099f6210>
+
+    def test_payment_503s_are_not_retried_without_opt_in(client):
+        client.post(f"{PAYMENT}/admin/fault", json={"mode": "503", "count": 100}).raise_for_status()
+        r = plain_checkout(client)
+        assert r.status_code == 503
+        time.sleep(2)
+        requests = client.get(f"{PAYMENT}/admin/requests", params={"order_id": r.json()["order_id"]}).json()
+>       assert requests["attempts"] == 3
+E       assert 1 == 3
+
+tests/services/test_order.py:91: AssertionError
+=========================== short test summary info ============================
+FAILED tests/services/test_order.py::test_payment_503s_are_not_retried_without_opt_in
+1 failed, 29 passed in 130.85s (0:02:10)
+make: *** [test-services] Error 1

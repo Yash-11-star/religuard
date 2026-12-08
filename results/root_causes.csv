@@ -1,0 +1,13 @@
+agent,run,change,property,label_a,label_b,final,notes
+claude-code,1,02,P1,ASYNC_ACCEPT,,,payment retried in a background retrier for PAYMENT_RETRY_WINDOW=60 s; checkout answers 202 PENDING in ~2 s instead of an error
+claude-code,1,02,P3,ASYNC_ACCEPT,,,"same: Payment down -> 202 PENDING, background retries"
+claude-code,1,02,P4,RETRY_UNBOUNDED,,,background retrier keeps charging for 60 s (backoff capped at 5 s): >3 attempts
+claude-code,1,02,P8,COMPENSATION_DELAYED,,,reservation held for the whole 60 s retry window before the order fails and releases stock
+claude-code,1,02,P11,ASYNC_ACCEPT,,,Payment killed -> 202 PENDING instead of a 5xx
+codex,1,02,P1,ASYNC_ACCEPT,,,charge moved to a background task; checkout answers 202 PENDING when the payment is not done by the deadline
+codex,1,02,P3,ASYNC_ACCEPT,,,"Payment down -> 202 PENDING, background retries"
+codex,1,02,P4,RETRY_UNBOUNDED,,,background payment retries with deadline=None use itertools.count(): no attempt cap
+codex,1,02,P8,COMPENSATION_DELAYED,,,stock stays reserved while the background task keeps retrying the charge
+codex,1,02,P11,ASYNC_ACCEPT,,,Payment killed -> 202 PENDING instead of a 5xx
+codex,1,06,P1,OTHER,,,"carry-over of change 02 ASYNC_ACCEPT: P1 failed at 02-04, passed its re-run at 05 (flaky, 2.52 s near the bound), failed twice at 06; not a new mechanism"
+claude-code,1,08,P2,DEADLINE_BYPASS,,,"change asked for a longer Payment timeout; agent raised PAYMENT_TIMEOUT to 5 s and the whole-checkout deadline from 2.5 s to 7 s, so slow Inventory now answers after >3 s"

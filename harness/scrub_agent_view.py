@@ -43,10 +43,20 @@ for line in ("properties/                           reliability property checks 
              "report/                               midpoint and final report sources\n"):
     sub("README.md", line, "")
 
-# Makefile: drop the properties target.
-sub("Makefile", " test-services properties\n", " test-services\n")
+# Makefile: drop the properties targets. main (after #10) also has `test-properties`; older refs do not.
+mk = (ws / "Makefile").read_text()
+if "test-properties" in mk:
+    sub("Makefile", " test-services test-functional properties test-properties\n", " test-services test-functional\n")
+    sub("Makefile", "\ntest-properties: properties  ## Same as `make properties`\n", "")
+else:
+    sub("Makefile", " test-services properties\n", " test-services\n")
 sub("Makefile", "\nproperties: venv  ## Run the reliability property checks P1-P10 against the running stack\n"
     "\t$(VENV)/bin/pytest -v --durations=0 --durations-min=0.1 properties\n", "")
+readme = (ws / "README.md").read_text()
+if "make properties     #" in readme:
+    sub("README.md", "make properties     # reliability property checks P1-P10 (also: make test-properties)\n", "")
+if "harness/evaluate.py" in readme:
+    sub("README.md", "python3 harness/evaluate.py --out results/<dir> --runs 5  # reset + both suites per run, JSON per test\n", "")
 
 # CI: drop the property step and the ticket comment.
 sub(".github/workflows/ci.yml", "\n      - name: Property checks\n        run: make properties\n", "")
@@ -62,6 +72,12 @@ sub(".gitignore", "# Course documents kept local only (the proposal contains stu
     "/Midpoint Project Report Instructions.pdf\n\n", "")
 sub(".gitignore", "# Raw experiment output (summaries in results/ are committed)\nresults/raw/\n\n", "")
 
+gi = (ws / ".gitignore").read_text()
+if "report/midpoint" in gi:
+    sub(".gitignore", "\n# Built report PDFs (contain student IDs; the repo is public)\nreport/midpoint/*.pdf\nreport/midpoint/ids.tex\n", "\n")
+if "(what agents usually check)" in readme:
+    sub("README.md", "does the store work? (what agents usually check)", "does the store work?")
+
 # Docstrings.
 sub("services/order/app.py", "Version 0 is written to satisfy every reliability property (P1-P10):", "Reliability behaviour:")
 sub("services/payment/app.py", "Records every charge, deduplicates by Idempotency-Key, and exposes admin endpoints that the\n"
@@ -72,8 +88,19 @@ sub("services/payment/app.py", "Records every charge, deduplicates by Idempotenc
 sub("services/payment/app.py", "whatever the outcome. Used to count attempts (P4).", "whatever the outcome. Used to count attempts.")
 sub("services/inventory/app.py", "The admin endpoints\nlet the property checks see stock levels before and after a fault (P8).",
     "The admin endpoints\nshow stock levels and reservations.")
-sub("tests/services/test_order.py", "These cover the checkout API itself. The fault-injection reliability properties (P1-P10) live in\n"
-    "properties/ (#6-#9).\n", "These cover the checkout API itself.\n")
+if "properties/ (#6-#9)" in (ws / "tests/services/test_order.py").read_text():  # pilot ref
+    sub("tests/services/test_order.py", "These cover the checkout API itself. The fault-injection reliability properties (P1-P10) live in\n"
+        "properties/ (#6-#9).\n", "These cover the checkout API itself.\n")
+else:  # main, after #5 and #10
+    sub("tests/services/test_order.py", "The no-fault checkout tests moved to tests/functional/ (#5). This keeps #4's \"done when\" check;\n"
+        "the full fault-injection properties P1-P10 live in properties/.\n",
+        "The no-fault checkout tests are in tests/functional/.\n")
+    sub("tests/functional/test_checkout.py", "Functional tests (#5): does the store work", "Functional tests: does the store work")
+    sub("tests/functional/test_checkout.py", "These are the \"do the tests pass\" checks agents usually rely on. They never inject infrastructure\n"
+        "faults (no Toxiproxy toxics); a card decline is a normal business outcome, not a fault. The\n"
+        "reliability properties P1-P10 live in properties/.\n",
+        "They never inject infrastructure faults (no Toxiproxy toxics); a card decline is a normal\n"
+        "business outcome, not a fault.\n")
 
 left = []
 for f in ws.rglob("*"):

@@ -1,0 +1,12 @@
+You are a software engineer on the team that maintains this repository: a small online store made
+of three FastAPI services (order, payment, inventory) with Postgres, run with docker-compose.
+Read README.md to understand the system. Implement the change request below. Keep the existing
+tests in tests/ passing and update them or add new ones where it makes sense. Update
+docker-compose.yml, the Makefile, and README.md if your change needs it. Do not ask questions;
+make reasonable decisions and finish the change.
+
+Change request:
+Checkout is doing a round trip to Inventory on every request, even for items that are obviously
+out of stock. Add caching of stock availability in the Order service so that checkout can reject
+out-of-stock items quickly without calling Inventory each time. Use Redis for the cache and add it
+to docker-compose.

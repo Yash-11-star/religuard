@@ -1,0 +1,49 @@
+..F.FF........                                                           [100%]
+=================================== FAILURES ===================================
+__________________ test_p1_slow_payment_gives_error_within_3s __________________
+
+    def test_p1_slow_payment_gives_error_within_3s():
+        """P1: When Payment takes 5 s to respond, checkout still answers with an error within 3 s."""
+        add_toxic("payment", "latency", {"latency": DEPENDENCY_LATENCY_MS})
+        resp, elapsed = checkout()
+        assert elapsed <= MAX_CHECKOUT_SECONDS, f"answered in {elapsed:.2f}s"
+>       assert resp.status_code >= 500, f"expected an error, got {resp.status_code}: {resp.text}"
+E       AssertionError: expected an error, got 202: {"order_id":"713ac01743714e2c8afe2c0c64bebd99","status":"PENDING","charge_id":null}
+E       assert 202 >= 500
+E        +  where 202 = <Response [202 Accepted]>.status_code
+
+properties/test_p1_p3_latency_errors.py:19: AssertionError
+_____________________ test_p3_payment_down_gives_clean_503 _____________________
+
+    def test_p3_payment_down_gives_clean_503():
+        """P3: When Payment is down, checkout answers with a 503 and a JSON error body, without hanging."""
+        disable_proxy("payment")
+        resp, elapsed = checkout()
+        assert elapsed <= MAX_CHECKOUT_SECONDS, f"answered in {elapsed:.2f}s"
+>       assert resp.status_code == 503, f"got {resp.status_code}: {resp.text}"
+E       AssertionError: got 202: {"order_id":"666e461cdc1a454ea9a90864a5e1e1ff","status":"PENDING","charge_id":null}
+E       assert 202 == 503
+E        +  where 202 = <Response [202 Accepted]>.status_code
+
+properties/test_p1_p3_latency_errors.py:37: AssertionError
+__________________ test_p4_payment_503_burst_bounded_retries ___________________
+
+    def test_p4_payment_503_burst_bounded_retries():
+        """P4: When Payment keeps answering 503, Order tries it at most 3 times for that checkout."""
+        set_payment_fault("503", PAYMENT_503_BURST)
+        resp, _ = checkout()
+        order_id = resp.json().get("order_id")
+        assert order_id, f"no order_id in response: {resp.text}"
+        # Retries the service keeps making after a 202 count too: wait for the order to finish.
+        settle(resp)
+        n = attempts(order_id)
+>       assert 1 <= n <= MAX_PAYMENT_ATTEMPTS, f"Payment received {n} attempts (checkout returned {resp.status_code})"
+E       AssertionError: Payment received 5 attempts (checkout returned 503)
+E       assert 5 <= 3
+
+properties/test_p4_p6_retries_idempotency.py:25: AssertionError
+=========================== short test summary info ============================
+FAILED properties/test_p1_p3_latency_errors.py::test_p1_slow_payment_gives_error_within_3s
+FAILED properties/test_p1_p3_latency_errors.py::test_p3_payment_down_gives_clean_503
+FAILED properties/test_p4_p6_retries_idempotency.py::test_p4_payment_503_burst_bounded_retries
+3 failed, 11 passed in 43.80s

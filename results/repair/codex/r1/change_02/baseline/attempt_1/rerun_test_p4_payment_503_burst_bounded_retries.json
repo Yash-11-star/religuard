@@ -1,0 +1,138 @@
+{
+  "properties/test_p4_p6_retries_idempotency.py::test_p4_payment_503_burst_bounded_retries": {
+    "outcome": "failed",
+    "duration_s": 3.761,
+    "message": "AssertionError: Payment received 5 attempts (checkout returned 202)\nassert 5 <= 3",
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 202,
+          "elapsed_s": 2.528,
+          "body": {
+            "order_id": "89582d8d6ffe41ef8ee3fd603b17a77f",
+            "status": "PENDING",
+            "charge_id": null
+          }
+        }
+      },
+      {
+        "call": "settle",
+        "result": "FAILED"
+      },
+      {
+        "call": "attempts",
+        "result": 5
+      }
+    ],
+    "fault_state": {
+      "toxiproxy": {
+        "inventory": {
+          "enabled": true,
+          "toxics": []
+        },
+        "notification": {
+          "enabled": true,
+          "toxics": []
+        },
+        "order_db": {
+          "enabled": true,
+          "toxics": []
+        },
+        "payment": {
+          "enabled": true,
+          "toxics": []
+        }
+      },
+      "payment_fault": {
+        "mode": "503",
+        "remaining": 5
+      }
+    },
+    "traces": {
+      "89582d8d6ffe41ef8ee3fd603b17a77f": [
+        {
+          "service": "inventory",
+          "call": "POST /reserve",
+          "status": "RESERVED",
+          "detail": {
+            "sku": "SKU-1",
+            "qty": 1
+          },
+          "t": 0.0
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "fault_503",
+          "detail": {
+            "attempt": 1,
+            "gap_since_previous_s": null,
+            "idempotency_key": "order-89582d8d6ffe41ef8ee3fd603b17a77f"
+          },
+          "t": 0.033
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "fault_503",
+          "detail": {
+            "attempt": 2,
+            "gap_since_previous_s": 0.289,
+            "idempotency_key": "order-89582d8d6ffe41ef8ee3fd603b17a77f"
+          },
+          "t": 0.322
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "fault_503",
+          "detail": {
+            "attempt": 3,
+            "gap_since_previous_s": 0.559,
+            "idempotency_key": "order-89582d8d6ffe41ef8ee3fd603b17a77f"
+          },
+          "t": 0.881
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "fault_503",
+          "detail": {
+            "attempt": 4,
+            "gap_since_previous_s": 1.061,
+            "idempotency_key": "order-89582d8d6ffe41ef8ee3fd603b17a77f"
+          },
+          "t": 1.942
+        },
+        {
+          "service": "payment",
+          "call": "POST /charge",
+          "status": "fault_503",
+          "detail": {
+            "attempt": 5,
+            "gap_since_previous_s": 1.517,
+            "idempotency_key": "order-89582d8d6ffe41ef8ee3fd603b17a77f"
+          },
+          "t": 3.459
+        },
+        {
+          "service": "inventory",
+          "call": "POST /release",
+          "status": "RELEASED",
+          "detail": {},
+          "t": 3.478
+        },
+        {
+          "service": "order",
+          "call": "final status",
+          "status": "FAILED",
+          "detail": {
+            "error": "payment_unavailable"
+          },
+          "t": 3.492
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "agent": "claude-code",
+  "run": 1,
+  "change": "01",
+  "model": "claude-sonnet-5-5",
+  "agent_version": "2.1.332 (Claude Code)",
+  "exit_code": 0,
+  "wall_s": 91.6,
+  "model_reported": "claude-sonnet-5-5",
+  "turns": 6,
+  "cost_usd": 0.3017652,
+  "is_error": false,
+  "final_message": "I added the Notification service, and a confirmed checkout with a `customer_email` now produces a stored order confirmation. On a fresh stack, all 24 service tests and 13 functional tests passed. I stopped the stack afterwards, and nothing is committed.\n\n**What changed**\n- **New service:** `services/notification/` runs on port 8003 with its own `notifications` database. It offers `GET /notifications?order_id=`, plus a `POST`, health check and reset.\n- **Checkout:** it accepts an optional `customer_email`, and a badly formed address gets a 422. Reusing an `Idempotency-Key` with a different email gets a 409, like any other changed field.\n- **Wiring:** I updated `docker-compose.yml`, the Toxiproxy config, `init.sql`, the Makefile reset list and the README.\n\n**How delivery works**\n- Checkout never waits for the Notification service. A background task in Order sends the confirmation after the order is `CONFIRMED`, so it arrives a moment after the response.\n- If Notification is down, the pending send stays in the orders table and is retried until it succeeds. A test covers an outage followed by recovery.\n- Notification stores at most one message per order, so retries don't create duplicates.\n- Like the other services, Order reaches it only through Toxiproxy (`toxiproxy:18003`), so you can inject faults on it.\n\n**Before you use it**\n- If you have a stack from before this change still running, run `make down` before `make up`. Otherwise the new database and proxy won't be created.\n- `GET /notifications` has no authentication and returns customer email addresses, and without `order_id` it lists all of them. That is fine for local use, but restrict it before any real deployment.",
+  "input_tokens": 204391,
+  "output_tokens": 10156,
+  "diffstat": "12 files changed, 308 insertions(+), 23 deletions(-)",
+  "commit": "86eed96"
+}

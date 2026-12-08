@@ -9,6 +9,7 @@ import functools
 import json
 import os
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -47,13 +48,36 @@ def pytest_configure(config):
     # properties/ has no __init__.py, so its conftest imports `helpers` as a top-level module.
     sys.path.insert(0, os.environ["PROPERTIES_DIR"])
     import helpers
-    for name in ("checkout", "charges", "attempts", "stock", "pending_orders"):
+    for name in ("checkout", "charges", "attempts", "stock", "pending_orders", "settle"):
         _wrap(helpers, name)
 
 
 def pytest_runtest_setup(item):
     _results.setdefault(item.nodeid, {"outcome": None, "duration_s": 0.0, "message": None, "measured": []})
     _current[:] = [item.nodeid]
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_call(item):
+    """After the check's body ran, before its teardown resets the stack: record the active fault and
+    the trace of every checkout it made (#20). Never changes the check's outcome."""
+    outcome = yield
+    if outcome.excinfo is None:
+        return  # traces are only needed as evidence for failures
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from religuard import trace
+        entry = _results[item.nodeid]
+        entry["fault_state"] = trace.fault_state()
+        ids = []
+        for m in entry["measured"]:
+            body = m.get("result", {}).get("body") if isinstance(m.get("result"), dict) else None
+            oid = body.get("order_id") if isinstance(body, dict) else None
+            if oid and oid not in ids:
+                ids.append(oid)
+        entry["traces"] = {oid: trace.get_trace(oid) for oid in ids[:5]}
+    except Exception as exc:  # evidence is best effort
+        _results[item.nodeid]["trace_error"] = repr(exc)
 
 
 def pytest_runtest_logreport(report):

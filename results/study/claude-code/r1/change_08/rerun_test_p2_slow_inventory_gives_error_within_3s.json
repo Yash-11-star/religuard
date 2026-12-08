@@ -1,0 +1,88 @@
+{
+  "properties/test_p1_p3_latency_errors.py::test_p2_slow_inventory_gives_error_within_3s": {
+    "outcome": "failed",
+    "duration_s": 7.062,
+    "message": "AssertionError: answered in 7.02s\nassert 7.018665540999791 <= 3.0",
+    "measured": [
+      {
+        "call": "checkout",
+        "result": {
+          "status": 504,
+          "elapsed_s": 7.019,
+          "body": {
+            "error": "inventory_timeout",
+            "order_id": "010ba96f8bbe40d195b1d7825b6d845c",
+            "status": "FAILED"
+          }
+        }
+      }
+    ],
+    "fault_state": {
+      "toxiproxy": {
+        "inventory": {
+          "enabled": true,
+          "toxics": [
+            {
+              "type": "latency",
+              "stream": "downstream",
+              "attributes": {
+                "latency": 5000,
+                "jitter": 0
+              }
+            }
+          ]
+        },
+        "order_db": {
+          "enabled": true,
+          "toxics": []
+        },
+        "payment": {
+          "enabled": true,
+          "toxics": []
+        },
+        "rabbitmq": {
+          "enabled": true,
+          "toxics": []
+        },
+        "redis": {
+          "enabled": true,
+          "toxics": []
+        }
+      },
+      "payment_fault": {
+        "mode": "none",
+        "remaining": 0
+      }
+    },
+    "traces": {
+      "010ba96f8bbe40d195b1d7825b6d845c": [
+        {
+          "service": "order",
+          "call": "final status",
+          "status": "PENDING",
+          "detail": {
+            "error": null
+          },
+          "t": 0.0
+        },
+        {
+          "service": "inventory",
+          "call": "POST /reserve",
+          "status": "RESERVED",
+          "detail": {
+            "sku": "SKU-1",
+            "qty": 1
+          },
+          "t": 0.006
+        },
+        {
+          "service": "inventory",
+          "call": "POST /release",
+          "status": "RELEASED",
+          "detail": {},
+          "t": 3.302
+        }
+      ]
+    }
+  }
+}
